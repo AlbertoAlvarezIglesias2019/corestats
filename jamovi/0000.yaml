@@ -68,6 +68,40 @@ analyses:
     menuGroup: Core Stat
     menuSubgroup: Analysis
     menuTitle: Two-Sample t
+  - title: One proportion
+    name: oneprop
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Analysis
+    menuTitle: One proportion
+  - title: Two proportions
+    name: twoprop
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Analysis
+    menuTitle: Two proportions
+  - title: One-Way ANOVA
+    name: anova
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Analysis
+    menuTitle: One-Way ANOVA
+  - title: Chi-Square Test for Association
+    name: chisquare
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Analysis
+    menuTitle: Chi-Square Test for Association
+  - title: Linear regression
+    name: regression
+    ns: corestats
+    category: analyses
+    menuGroup: Core Modelling
+    menuTitle: Linear regression
 usesNative: true
 minApp: 1.0.8
 
