@@ -858,10 +858,840 @@ module.exports = {
         $container.find('#jmv-summp2-x').on('input', function() { if (ui.summ_p2_x) ui.summ_p2_x.setValue(parseInt(this.value) || 0); });
         $container.find('#jmv-summp2-n').on('input', function() { if (ui.summ_p2_n) ui.summ_p2_n.setValue(parseInt(this.value) || 1); });
     },
+
+    // =========================================================================
+    // 5. REGRESSION: INITIALIZATION & EVENT HOOKS
+    // =========================================================================
+    interactionsControl_creating: function(ui, event) {
+        module.exports.renderMatrix(ui);
+    },
+
+    predictionControl_creating: function(ui, event) {
+        module.exports.renderPredictionPanel(ui, this);
+    },
     
+    refLevelsControl_creating: function(ui, event) {
+        module.exports.renderRefLevelsPanel(ui, this);
+    },
+    
+    plotControl_creating: function(ui, event) {
+        module.exports.renderPlotPanel(ui, this);
+    },
+
+    factors_changed: function(ui, event) {
+        const validVars = ui.factors.getValue() || [];
+
+        // --- STEP A: Sync Interaction Matrix Formula Terms ---
+        let terms = ui.modelTerms.getValue() || [];
+        let cleanTerms = terms.filter(term => 
+            term.every(v => validVars.includes(v))
+        );
+        
+        validVars.forEach(v => {
+            const mainEffectExists = cleanTerms.some(t => t.length === 1 && t[0] === v);
+            if (!mainEffectExists) {
+                cleanTerms.push([v]);
+            }
+        });
+        ui.modelTerms.setValue(cleanTerms.map(t => [...t]));
+
+        // --- STEP B: Sync Prediction Inputs (Pruning Ghost Elements) ---
+        if (ui.predictionSpecs) {
+            let currentSpecs = {};
+            try {
+                const rawSpecs = ui.predictionSpecs.getValue();
+                if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+            } catch(e) {
+                currentSpecs = {};
+            }
+
+            let needsPruneFlush = false;
+            Object.keys(currentSpecs).forEach(k => {
+                if (!validVars.includes(k)) {
+                    delete currentSpecs[k];
+                    needsPruneFlush = true;
+                }
+            });
+
+            if (needsPruneFlush || validVars.length === 0) {
+                const nextSpecs = validVars.length === 0 ? '{}' : JSON.stringify(currentSpecs);
+                setTimeout(() => {
+                    ui.predictionSpecs.setValue(nextSpecs);
+                }, 0);
+            }
+        }
+
+        // --- STEP C: Refresh Visual Panels Natively ---
+        module.exports.renderMatrix(ui);
+        module.exports.renderPredictionPanel(ui, this);
+        module.exports.renderRefLevelsPanel(ui, this);
+        module.exports.renderPlotPanel(ui, this);
+    },
+
+    fitCardToPanel: function($container) {
+        if (!$container || !$container.length) return;
+        const el = $container[0];
+        if (!el) return;
+
+        const card = el.firstElementChild;
+        if (!card) return;
+
+        const rect = el.getBoundingClientRect();
+
+        // Match the exact right edge of jamovi's native CollapseBox header bar
+        const refHeader = document.querySelector('.silky-collapse-box-header, .silky-layout-header');
+        const targetRight = refHeader
+            ? refHeader.getBoundingClientRect().right
+            : (document.documentElement.clientWidth - 48);
+
+        if (rect.left > 0 && targetRight > rect.left + 120) {
+            const exactWidth = Math.floor(targetRight - rect.left);
+            card.style.setProperty('width', exactWidth + 'px', 'important');
+            card.style.setProperty('max-width', exactWidth + 'px', 'important');
+            card.style.setProperty('box-sizing', 'border-box', 'important');
+        }
+    },
     
     // =========================================================================
-    // 5. LIFECYCLE MEMORY SYNC & RESTORE
+    // 6. REGRESSION PANEL ENGINE A: INTERACTION MATRIX
+    // =========================================================================
+    renderMatrix: function(ui) {
+        let $container = ui.interactionsControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (variables.length < 2) {
+            $container.html(`
+                <div style="width: 100%; box-sizing: border-box; padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">
+                    Add at least 2 variables to the 'Independent Variables(s)' box to build interactions.
+                </div>
+            `);
+            return;
+        }
+
+        const currentTerms = ui.modelTerms.getValue() || [];
+
+        // Section A: 2-Way Matrix Build
+        let tableHtml = `
+            <div style="width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif; margin-bottom: 15px;">
+                <p style="margin: 0 0 10px 0; font-weight: bold; color: #333;">2-Way Interaction Matrix</p>
+                <table style="border-collapse: collapse; width: 100%; text-align: center; background: white; margin-bottom: 15px;">
+                    <thead>
+                        <tr>
+                            <th style="border: 1px solid #ddd; padding: 6px; background: #f1f1f1;"></th>
+        `;
+
+        variables.forEach(v => {
+            tableHtml += `<th style="border: 1px solid #ddd; padding: 6px; background: #f1f1f1; font-weight: 600; font-size: 12px;">${v}</th>`;
+        });
+        tableHtml += `</tr></thead><tbody>`;
+
+        variables.forEach((rowVar, rowIndex) => {
+            tableHtml += `<tr>`;
+            tableHtml += `<td style="border: 1px solid #ddd; padding: 6px; background: #f1f1f1; font-weight: 600; font-size: 12px; text-align: left;">${rowVar}</td>`;
+
+            variables.forEach((colVar, colIndex) => {
+                if (rowIndex === colIndex) {
+                    tableHtml += `<td style="border: 1px solid #ddd; background: #e9e9e9; color: #aaa; font-size: 11px;">Main</td>`;
+                } 
+                else if (rowIndex > colIndex) {
+                    tableHtml += `<td style="border: 1px solid #ddd; background: #fdfdfd;"></td>`;
+                } 
+                else {
+                    const isActive = currentTerms.some(term => 
+                        term.includes(rowVar) && term.includes(colVar) && term.length === 2
+                    );
+                    const bgStyle = isActive ? 'background-color: #4CAF50; color: white;' : 'background-color: #f5f5f5; color: #333;';
+                    
+                    tableHtml += `
+                        <td style="border: 1px solid #ddd; padding: 4px;">
+                            <button type="button" class="matrix-toggle-btn" data-row="${rowVar}" data-col="${colVar}" style="width: 100%; border: 1px solid #bbb; padding: 6px 4px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: bold; transition: all 0.15s; ${bgStyle}">
+                                ${isActive ? '✓ Active' : 'Add'}
+                            </button>
+                        </td>
+                    `;
+                }
+            });
+            tableHtml += `</tr>`;
+        });
+        tableHtml += `</tbody></table>`;
+
+        // Section B: 3-Way Generator Build
+        const activeTwoWayTerms = currentTerms.filter(term => term.length === 2);
+        if (activeTwoWayTerms.length > 0 && variables.length > 2) {
+            tableHtml += `
+                <hr style="border: 0; border-top: 1px dashed #ccc; margin: 15px 0;">
+                <p style="margin: 0 0 10px 0; font-weight: bold; color: #333;">3-Way Interaction Builder</p>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+            `;
+
+            activeTwoWayTerms.forEach(twoWayTerm => {
+                const v1 = twoWayTerm[0];
+                const v2 = twoWayTerm[1];
+                const remainingVars = variables.filter(v => v !== v1 && v !== v2);
+
+                if (remainingVars.length > 0) {
+                    tableHtml += `
+                        <div style="display: flex; align-items: center; background: white; padding: 6px 10px; border: 1px solid #ddd; border-radius: 4px; gap: 12px;">
+                            <span style="font-size: 11px; font-weight: bold; color: #555; min-width: 140px; background: #eef4f8; padding: 4px; border-radius: 3px;">
+                                [2-Way] ${v1} × ${v2}
+                            </span>
+                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                <span style="font-size: 11px; color: #888;">Cross with:</span>
+                    `;
+
+                    remainingVars.forEach(v3 => {
+                        const is3WayActive = currentTerms.some(t => 
+                            t.includes(v1) && t.includes(v2) && t.includes(v3) && t.length === 3
+                        );
+                        const btnBg = is3WayActive ? 'background-color: #007bff; color: white; border-color: #0069d9;' : 'background-color: #f8f9fa; color: #333;';
+
+                        tableHtml += `
+                            <button type="button" class="threeway-toggle-btn" data-v1="${v1}" data-v2="${v2}" data-v3="${v3}" style="border: 1px solid #ccc; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.1s; ${btnBg}">
+                                ${is3WayActive ? `✓ ${v3}` : `+ ${v3}`}
+                            </button>
+                        `;
+                    });
+                    tableHtml += `</div></div>`;
+                }
+            });
+            tableHtml += `</div>`;
+        }
+
+        tableHtml += `</div>`;
+        $container.html(tableHtml);
+
+        $container.find('.matrix-toggle-btn').on('click', (event) => {
+            const btn = event.currentTarget;
+            module.exports.toggleInteraction(ui, btn.getAttribute('data-row'), btn.getAttribute('data-col'));
+        });
+
+        $container.find('.threeway-toggle-btn').on('click', (event) => {
+            const btn = event.currentTarget;
+            module.exports.toggleThreeWay(ui, btn.getAttribute('data-v1'), btn.getAttribute('data-v2'), btn.getAttribute('data-v3'));
+        });
+    },
+
+    toggleInteraction: function(ui, var1, var2) {
+        let terms = ui.modelTerms.getValue() || [];
+        const index = terms.findIndex(term => 
+            term.includes(var1) && term.includes(var2) && term.length === 2
+        );
+        let newTerms = terms.map(t => [...t]);
+
+        if (index > -1) {
+            newTerms = newTerms.filter(t => !(t.includes(var1) && t.includes(var2) && t.length === 3));
+            const baseIndex = newTerms.findIndex(term => term.includes(var1) && term.includes(var2) && term.length === 2);
+            newTerms.splice(baseIndex, 1);
+        } else {
+            newTerms.push([var1, var2]);
+        }
+        ui.modelTerms.setValue(newTerms);
+        module.exports.renderMatrix(ui); 
+    },
+
+    toggleThreeWay: function(ui, v1, v2, v3) {
+        let terms = ui.modelTerms.getValue() || [];
+        const index = terms.findIndex(t => 
+            t.includes(v1) && t.includes(v2) && t.includes(v3) && t.length === 3
+        );
+        let newTerms = terms.map(t => [...t]);
+
+        if (index > -1) {
+            newTerms.splice(index, 1);
+        } else {
+            newTerms.push([v1, v2, v3]);
+        }
+        ui.modelTerms.setValue(newTerms);
+        module.exports.renderMatrix(ui);
+    },
+
+    // =========================================================================
+    // 7. REGRESSION PANEL ENGINE B: UNIFORM PREDICTIONS PANEL
+    // =========================================================================
+    renderPredictionPanel: function(ui, context) {
+        let $container = ui.predictionControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (!ui.predictionSpecs) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold;">Error: 'predictionSpecs' option is missing from your .a.yaml!</div>`);
+            return;
+        }
+
+        if (variables.length === 0) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">Add variables to the 'Independent Variables(s)' box to configure prediction values.</div>`);
+            return;
+        }
+
+        if (!context || typeof context.requestData !== 'function') {
+            return;
+        }
+
+        // Step 1: Request 'columns' to distinguish categorical vs. continuous variables
+        context.requestData('columns', { columns: variables, properties: ['name', 'measureType'] })
+            .then(data => {
+                const colMap = {};
+                if (Array.isArray(data.columns)) {
+                    data.columns.forEach(c => {
+                        if (c && c.name) colMap[c.name] = c;
+                    });
+                } else if (data.columns && typeof data.columns === 'object') {
+                    Object.assign(colMap, data.columns);
+                }
+
+                const catVariables = variables.filter(v => {
+                    const col = colMap[v];
+                    if (!col) return false;
+                    const mType = String(col.measureType || '').toLowerCase();
+                    return mType === 'nominal' || mType === 'ordinal';
+                });
+
+                // Step 2: Query 'column' (singular) for categorical variables to get their levels
+                const levelPromises = catVariables.map(v =>
+                    context.requestData('column', { columnName: v, properties: ['levels'] })
+                        .then(colData => ({ name: v, levels: (colData && colData.levels) || [] }))
+                        .catch(() => ({ name: v, levels: [] }))
+                );
+
+                Promise.all(levelPromises).then(results => {
+                    const levelsMap = {};
+                    results.forEach(({ name, levels: rawLevels }) => {
+                        levelsMap[name] = rawLevels.map(lvl => {
+                            if (typeof lvl === 'object' && lvl !== null) {
+                                return lvl.label !== undefined ? lvl.label : lvl.value;
+                            }
+                            return lvl;
+                        });
+                    });
+
+                    let currentSpecs = {};
+                    try {
+                        const rawSpecs = ui.predictionSpecs.getValue();
+                        if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+                    } catch(e) {
+                        currentSpecs = {};
+                    }
+
+                    let html = `
+                        <div style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                            <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+                    `;
+
+                    variables.forEach(v => {
+                        const isCategorical = Object.prototype.hasOwnProperty.call(levelsMap, v);
+
+                        if (isCategorical) {
+                            const levels = levelsMap[v];
+                            let selectedArr = [];
+                            if (Array.isArray(currentSpecs[v])) {
+                                selectedArr = currentSpecs[v].map(String);
+                            } else if (currentSpecs[v] !== undefined && currentSpecs[v] !== "") {
+                                selectedArr = [String(currentSpecs[v])];
+                            }
+
+                            let pillsHtml = levels.map(lvl => {
+                                const isSelected = selectedArr.includes(String(lvl));
+                                const pillStyle = isSelected
+                                    ? 'background-color: #007bff; color: white; border-color: #0069d9;'
+                                    : 'background-color: #f8f9fa; color: #333; border-color: #ccc;';
+
+                                return `
+                                    <button type="button" 
+                                            class="predict-level-pill" 
+                                            data-var="${v}" 
+                                            data-level="${lvl}" 
+                                            style="border: 1px solid; padding: 3px 7px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.1s; ${pillStyle}">
+                                        ${isSelected ? `✓ ${lvl}` : lvl}
+                                    </button>
+                                `;
+                            }).join('');
+
+                            const statusHint = selectedArr.length === 0
+                                ? `<span style="font-size: 11px; color: #888; font-style: italic;">(Auto: Mode)</span>`
+                                : ``;
+
+                            html += `
+                                <div class="prediction-row" style="display: flex; align-items: flex-start; background: white; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                    <span style="font-size: 12px; font-weight: bold; color: #444; width: 85px; flex-shrink: 0; padding-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${v}">${v}</span>
+                                    <div style="display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; gap: 5px;">
+                                        ${pillsHtml}
+                                        ${statusHint}
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            let displayVal = (currentSpecs[v] !== undefined && !Array.isArray(currentSpecs[v])) ? currentSpecs[v] : "";
+                            html += `
+                                <div class="prediction-row" style="display: flex; align-items: center; background: white; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                    <span style="font-size: 12px; font-weight: bold; color: #444; width: 85px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${v}">${v}</span>
+                                    <div style="display: flex; flex: 1; min-width: 0; align-items: center;">
+                                        <input type="text" 
+                                               class="predict-input basic-text-box" 
+                                               data-var="${v}" 
+                                               value="${displayVal}" 
+                                               placeholder="(Auto: Mean)" 
+                                               style="width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; height: 24px; background: white; color: #333;">
+                                    </div>
+                                </div>
+                            `;
+                        }
+                    });
+
+                    html += `</div></div>`;
+                    $container.html(html);
+                    module.exports.fitCardToPanel($container);
+
+                    // --- REALTIME EVENT MONITORS ---
+                    $container.find('.predict-input').on('input change', function() {
+                        const varName = this.getAttribute('data-var');
+                        const targetVal = this.value.trim();
+                        module.exports.updateSpecValue(ui, varName, targetVal);
+                    });
+
+                    $container.find('.predict-level-pill').on('click', function() {
+                        const varName = this.getAttribute('data-var');
+                        const levelVal = this.getAttribute('data-level');
+                        module.exports.togglePredictLevel(ui, context, varName, levelVal);
+                    });
+                });
+            });
+    },
+
+    togglePredictLevel: function(ui, context, varName, levelVal) {
+        if (!ui.predictionSpecs) return;
+        let currentSpecs = {};
+        try {
+            const rawSpecs = ui.predictionSpecs.getValue();
+            if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+        } catch(e) { currentSpecs = {}; }
+
+        let currentList = [];
+        if (Array.isArray(currentSpecs[varName])) {
+            currentList = currentSpecs[varName].map(String);
+        } else if (currentSpecs[varName] !== undefined && currentSpecs[varName] !== "") {
+            currentList = [String(currentSpecs[varName])];
+        }
+
+        const idx = currentList.indexOf(String(levelVal));
+        if (idx > -1) {
+            currentList.splice(idx, 1);
+        } else {
+            currentList.push(String(levelVal));
+        }
+
+        if (currentList.length === 0) {
+            delete currentSpecs[varName];
+        } else {
+            currentSpecs[varName] = currentList;
+        }
+
+        const activeVars = ui.factors.getValue() || [];
+        Object.keys(currentSpecs).forEach(k => {
+            if (!activeVars.includes(k)) delete currentSpecs[k];
+        });
+
+        ui.predictionSpecs.setValue(JSON.stringify(currentSpecs));
+        module.exports.renderPredictionPanel(ui, context);
+    },
+
+    updateSpecValue: function(ui, varName, value) {
+        if (!ui.predictionSpecs) return;
+        let currentSpecs = {};
+        try {
+            const rawSpecs = ui.predictionSpecs.getValue();
+            if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+        } catch(e) { currentSpecs = {}; }
+
+        if (value === "") { 
+            delete currentSpecs[varName]; 
+        } else { 
+            currentSpecs[varName] = value; 
+        }
+
+        const activeVars = ui.factors.getValue() || [];
+        Object.keys(currentSpecs).forEach(k => {
+            if (!activeVars.includes(k)) delete currentSpecs[k];
+        });
+
+        ui.predictionSpecs.setValue(JSON.stringify(currentSpecs));
+    },
+    
+    // =========================================================================
+    // 8. REGRESSION PANEL ENGINE C: REFERENCE LEVELS PANEL
+    // =========================================================================
+    renderRefLevelsPanel: function(ui, context) {
+        let $container = ui.refLevelsControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (!ui.refSpecs) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold;">Error: 'refSpecs' option is missing from your .a.yaml!</div>`);
+            return;
+        }
+
+        if (variables.length === 0) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">Add categorical variables to 'Independent Variables(s)' to set reference levels.</div>`);
+            return;
+        }
+
+        if (!context || typeof context.requestData !== 'function') {
+            return;
+        }
+
+        // Step 1: Request 'columns' to identify nominal/ordinal variables
+        context.requestData('columns', { columns: variables, properties: ['name', 'measureType'] })
+            .then(data => {
+                const colMap = {};
+                if (Array.isArray(data.columns)) {
+                    data.columns.forEach(c => {
+                        if (c && c.name) colMap[c.name] = c;
+                    });
+                } else if (data.columns && typeof data.columns === 'object') {
+                    Object.assign(colMap, data.columns);
+                }
+
+                const catVariables = variables.filter(v => {
+                    const col = colMap[v];
+                    if (!col) return false;
+                    const mType = String(col.measureType || '').toLowerCase();
+                    return mType === 'nominal' || mType === 'ordinal';
+                });
+
+                if (catVariables.length === 0) {
+                    $container.html(`<div style="padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">Add categorical variables to 'Independent Variables(s)' to set reference levels.</div>`);
+                    return;
+                }
+
+                // Step 2: Query 'column' (singular) for each categorical variable to retrieve its 'levels'
+                const levelPromises = catVariables.map(v =>
+                    context.requestData('column', { columnName: v, properties: ['levels'] })
+                        .then(colData => ({ name: v, levels: (colData && colData.levels) || [] }))
+                        .catch(() => ({ name: v, levels: [] }))
+                );
+
+                Promise.all(levelPromises).then(results => {
+                    let currentRefs = {};
+                    try {
+                        const rawRefs = ui.refSpecs.getValue();
+                        if (rawRefs) currentRefs = JSON.parse(rawRefs);
+                    } catch(e) {
+                        currentRefs = {};
+                    }
+
+                    let specsUpdated = false;
+                    let html = `
+                        <div style="width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                            <div style="display: flex; flex-direction: column; gap: 8px;">
+                    `;
+
+                    results.forEach(({ name: v, levels: rawLevels }) => {
+                        const levels = rawLevels.map(lvl => {
+                            if (typeof lvl === 'object' && lvl !== null) {
+                                return lvl.label !== undefined ? lvl.label : lvl.value;
+                            }
+                            return lvl;
+                        });
+
+                        let selectedRef = currentRefs[v];
+                        if (selectedRef === undefined || !levels.map(String).includes(String(selectedRef))) {
+                            selectedRef = levels.length > 0 ? levels[0] : "";
+                            if (selectedRef !== "") {
+                                currentRefs[v] = selectedRef;
+                                specsUpdated = true;
+                            }
+                        }
+
+                        let optionsHtml = levels.map(lvl => {
+                            const isSelected = (String(lvl) === String(selectedRef)) ? 'selected' : '';
+                            return `<option value="${lvl}" ${isSelected}>${lvl}</option>`;
+                        }).join('');
+
+                        html += `
+                            <div class="reflevel-row" style="display: flex; align-items: center; justify-content: space-between; background: white; padding: 6px 10px; border: 1px solid #ddd; border-radius: 4px; gap: 10px;">
+                                <span style="font-size: 12px; font-weight: bold; color: #444; min-width: 110px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${v}">${v}</span>
+                                <select class="ref-select" data-var="${v}" style="flex-grow: 1; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; background: white; color: #333;">
+                                    ${optionsHtml}
+                                </select>
+                            </div>
+                        `;
+                    });
+
+                    html += `</div></div>`;
+                    $container.html(html);
+                    module.exports.fitCardToPanel($container);
+
+                    if (specsUpdated) {
+                        Object.keys(currentRefs).forEach(k => {
+                            if (!catVariables.includes(k)) delete currentRefs[k];
+                        });
+                        ui.refSpecs.setValue(JSON.stringify(currentRefs));
+                    }
+
+                    // --- REALTIME EVENT MONITOR ---
+                    $container.find('.ref-select').on('change', function() {
+                        const varName = this.getAttribute('data-var');
+                        const targetVal = this.value;
+                        module.exports.updateRefValue(ui, varName, targetVal);
+                    });
+                });
+            });
+    },
+
+    updateRefValue: function(ui, varName, value) {
+        if (!ui.refSpecs) return;
+        let currentRefs = {};
+        try {
+            const rawRefs = ui.refSpecs.getValue();
+            if (rawRefs) currentRefs = JSON.parse(rawRefs);
+        } catch(e) { currentRefs = {}; }
+
+        currentRefs[varName] = value;
+
+        const activeVars = ui.factors.getValue() || [];
+        Object.keys(currentRefs).forEach(k => {
+            if (!activeVars.includes(k)) delete currentRefs[k];
+        });
+
+        ui.refSpecs.setValue(JSON.stringify(currentRefs));
+    },
+    
+    // =========================================================================
+    // 9. REGRESSION PANEL ENGINE D: VISUALIZATION BUILDER
+    // =========================================================================
+    renderPlotPanel: function(ui, context) {
+        let $container = ui.plotControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (!ui.plotSpecs) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold;">Error: 'plotSpecs' option is missing from your .a.yaml!</div>`);
+            return;
+        }
+
+        if (variables.length === 0) {
+            if (ui.hasPredPlot) ui.hasPredPlot.setValue(false);
+            $container.html(`<div style="padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">Add variables to the 'Independent Variables(s)' box to configure plots.</div>`);
+            return;
+        }
+
+        if (!context || typeof context.requestData !== 'function') {
+            return;
+        }
+
+        context.requestData('columns', { columns: variables, properties: ['name', 'measureType'] })
+            .then(data => {
+                const colMap = {};
+                if (Array.isArray(data.columns)) {
+                    data.columns.forEach(c => {
+                        if (c && c.name) colMap[c.name] = c;
+                    });
+                } else if (data.columns && typeof data.columns === 'object') {
+                    Object.assign(colMap, data.columns);
+                }
+
+                const contVariables = variables.filter(v => {
+                    const col = colMap[v];
+                    return col && String(col.measureType || '').toLowerCase() === 'continuous';
+                });
+
+                if (contVariables.length === 0) {
+                    if (ui.hasPredPlot) ui.hasPredPlot.setValue(false);
+                    $container.html(`<div style="padding: 15px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center;">Add at least one continuous variable to 'Independent Variables(s)' to plot predictions.</div>`);
+                    return;
+                }
+
+                // Read & prune existing plotSpecs against active variables
+                let specs = { xVar: "", xRange: "", splitVars: {} };
+                try {
+                    const raw = ui.plotSpecs.getValue();
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === 'object') {
+                            specs.xVar = parsed.xVar || "";
+                            specs.xRange = parsed.xRange || "";
+                            specs.splitVars = (parsed.splitVars && typeof parsed.splitVars === 'object') ? parsed.splitVars : {};
+                        }
+                    }
+                } catch(e) {}
+
+                let needsSync = false;
+                // Default to the first continuous variable if none is set or previous was removed
+                if (!specs.xVar || !contVariables.includes(specs.xVar)) {
+                    specs.xVar = contVariables[0];
+                    specs.xRange = "";
+                    needsSync = true;
+                }
+                Object.keys(specs.splitVars).forEach(k => {
+                    if (!variables.includes(k) || k === specs.xVar) {
+                        delete specs.splitVars[k];
+                        needsSync = true;
+                    }
+                });
+
+                if (needsSync) {
+                    ui.plotSpecs.setValue(JSON.stringify(specs));
+                }
+                if (ui.hasPredPlot) {
+                    ui.hasPredPlot.setValue(true);
+                }
+
+                // --- SECTION A: PRIMARY X-AXIS CONTINUOUS VARIABLE ---
+                let xOptionsHtml = contVariables.map(v => {
+                    const isSel = (v === specs.xVar) ? 'selected' : '';
+                    return `<option value="${v}" ${isSel}>${v}</option>`;
+                }).join('');
+
+                let html = `
+                    <div style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                        <div style="display: flex; flex-direction: column; gap: 8px; background: white; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;">
+                                <span style="font-size: 12px; font-weight: bold; color: #444; width: 95px; flex-shrink: 0;">X-Axis Variable</span>
+                                <select class="plot-x-select" style="flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; background: white; color: #333;">
+                                    ${xOptionsHtml}
+                                </select>
+                            </div>
+                `;
+
+                // --- SECTION B: CONDITIONING / SPLITTING VARIABLES ---
+                if (specs.xVar !== "") {
+                    const splitCandidates = variables.filter(v => v !== specs.xVar);
+
+                    if (splitCandidates.length > 0) {
+                        html += `
+                            <hr style="border: 0; border-top: 1px dashed #ddd; margin: 4px 0;">
+                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                                <span style="font-size: 11px; font-weight: bold; color: #555;">Split / Group By (Optional):</span>
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        `;
+
+                        splitCandidates.forEach(v => {
+                            const isActive = Object.prototype.hasOwnProperty.call(specs.splitVars, v);
+                            const col = colMap[v];
+                            const isCat = col && ['nominal', 'ordinal'].includes(String(col.measureType || '').toLowerCase());
+                            const badge = isCat ? 'Levels' : 'Quantiles';
+
+                            const btnStyle = isActive
+                                ? 'background-color: #007bff; color: white; border-color: #0069d9;'
+                                : 'background-color: #f8f9fa; color: #333; border-color: #ccc;';
+
+                            html += `
+                                <button type="button"
+                                        class="plot-split-pill"
+                                        data-var="${v}"
+                                        style="border: 1px solid; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.1s; ${btnStyle}">
+                                    ${isActive ? `✓ ${v}` : `+ ${v}`} <span style="opacity: 0.75; font-weight: normal;">(${badge})</span>
+                                </button>
+                            `;
+                        });
+
+                        html += `</div>`;
+
+                        // Custom value overrides for active continuous split variables
+                        const activeSplitKeys = Object.keys(specs.splitVars);
+                        activeSplitKeys.forEach(sv => {
+                            const col = colMap[sv];
+                            const isCat = col && ['nominal', 'ordinal'].includes(String(col.measureType || '').toLowerCase());
+
+                            if (isCat) {
+                                html += `
+                                    <div style="display: flex; align-items: center; justify-content: space-between; background: #f4f8fb; padding: 5px 8px; border: 1px solid #d0e2f2; border-radius: 4px; gap: 8px;">
+                                        <span style="font-size: 11px; font-weight: bold; color: #333; min-width: 100px;">${sv}</span>
+                                        <span style="font-size: 11px; color: #555; font-style: italic;">Split across all factor levels</span>
+                                    </div>
+                                `;
+                            } else {
+                                const customVal = specs.splitVars[sv] || "";
+                                html += `
+                                    <div style="display: flex; align-items: center; justify-content: space-between; background: #f4f8fb; padding: 5px 8px; border: 1px solid #d0e2f2; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                        <span style="font-size: 11px; font-weight: bold; color: #333; width: 75px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${sv}">${sv}</span>
+                                        <input type="text"
+                                               class="plot-split-input basic-text-box"
+                                               data-var="${sv}"
+                                               value="${customVal}"
+                                               placeholder="Auto: Q1, Q2, Q3 (or e.g. 1.5, 4, 5.5)"
+                                               style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; height: 22px; background: white; color: #333;">
+                                    </div>
+                                `;
+                            }
+                        });
+
+                        html += `</div>`;
+                    }
+                }
+
+                html += `</div></div>`;
+                $container.html(html);
+                module.exports.fitCardToPanel($container);
+
+                // --- REALTIME EVENT MONITORS ---
+                $container.find('.plot-x-select').on('change', function() {
+                    module.exports.updatePlotXVar(ui, context, this.value);
+                });
+
+                $container.find('.plot-split-pill').on('click', function() {
+                    const varName = this.getAttribute('data-var');
+                    module.exports.togglePlotSplitVar(ui, context, varName);
+                });
+
+                $container.find('.plot-split-input').on('input change', function() {
+                    const varName = this.getAttribute('data-var');
+                    const val = this.value.trim();
+                    module.exports.updatePlotSplitVal(ui, varName, val);
+                });
+            });
+    },
+
+    updatePlotXVar: function(ui, context, xVar) {
+        if (!ui.plotSpecs) return;
+        let specs = { xVar: "", xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) specs = Object.assign(specs, JSON.parse(raw));
+        } catch(e) {}
+
+        specs.xVar = xVar;
+        if (xVar === "") {
+            specs.splitVars = {};
+        } else if (specs.splitVars && Object.prototype.hasOwnProperty.call(specs.splitVars, xVar)) {
+            delete specs.splitVars[xVar];
+        }
+
+        ui.plotSpecs.setValue(JSON.stringify(specs));
+        module.exports.renderPlotPanel(ui, context);
+    },
+
+    togglePlotSplitVar: function(ui, context, varName) {
+        if (!ui.plotSpecs) return;
+        let specs = { xVar: "", xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) specs = Object.assign(specs, JSON.parse(raw));
+        } catch(e) {}
+
+        if (!specs.splitVars) specs.splitVars = {};
+        if (Object.prototype.hasOwnProperty.call(specs.splitVars, varName)) {
+            delete specs.splitVars[varName];
+        } else {
+            specs.splitVars[varName] = "";
+        }
+
+        ui.plotSpecs.setValue(JSON.stringify(specs));
+        module.exports.renderPlotPanel(ui, context);
+    },
+
+    updatePlotSplitVal: function(ui, varName, val) {
+        if (!ui.plotSpecs) return;
+        let specs = { xVar: "", xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) specs = Object.assign(specs, JSON.parse(raw));
+        } catch(e) {}
+
+        if (!specs.splitVars) specs.splitVars = {};
+        specs.splitVars[varName] = val;
+
+        ui.plotSpecs.setValue(JSON.stringify(specs));
+    },
+
+    // =========================================================================
+    // 10. LIFECYCLE MEMORY SYNC & RESTORE
     // =========================================================================
     view_loaded: function(ui, event) {
         module.exports.updateInputModeVisibility(ui);
@@ -876,5 +1706,18 @@ module.exports = {
         if (ui.summary_2g_input_container && ui.summary_2g_input_container.$el) module.exports.renderSummary2GInput(ui);
         if (ui.summary_p_input_container && ui.summary_p_input_container.$el) module.exports.renderSummaryPInput(ui);
         if (ui.summary_p_2g_input_container && ui.summary_p_2g_input_container.$el) module.exports.renderSummaryP2GInput(ui);
+
+        // Safely trigger Regression renders if their containers exist in the current UI
+        if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
+        if (ui.predictionControl && ui.predictionControl.$el) module.exports.renderPredictionPanel(ui, this);
+        if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.renderRefLevelsPanel(ui, this);
+        if (ui.plotControl && ui.plotControl.$el) module.exports.renderPlotPanel(ui, this);
+        
+        window.addEventListener('resize', () => {
+            if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.fitCardToPanel(ui.interactionsControl.$el);
+            if (ui.predictionControl && ui.predictionControl.$el) module.exports.fitCardToPanel(ui.predictionControl.$el);
+            if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
+            if (ui.plotControl && ui.plotControl.$el) module.exports.fitCardToPanel(ui.plotControl.$el);
+        });
     }
 };
