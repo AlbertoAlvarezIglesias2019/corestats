@@ -1,0 +1,57 @@
+---
+name:  twobytwo
+title: 2x2 Tables
+menuGroup: Core Stat
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: tableSpecs
+      title: Table Cell Counts and Labels
+      type: String
+      default: '{"a":"","b":"","c":"","d":"","row1":"Exposed / Test (+)","row2":"Unexposed / Test (−)","col1":"Disease (+)","col2":"Disease (−)"}'
+      hidden: true
+
+    - name: output_type
+      title: Output type
+      type: List
+      options:
+        - title: None
+          name:  none
+        - title: Association & Effect Size
+          name:  association
+        - title: Diagnostic Test Evaluation
+          name:  diagnostic
+        - title: Both
+          name:  both
+      default: association
+      
+    - name: conf_level
+      title: Confidence level
+      type: Number
+      min: 0
+      max: 100
+      default: 95  
+      
+    - name: font_size # <-- This is the name R will use
+      type: Number
+      default: 20
+      hidden: true
+      
+    - name: rows_text
+      type: String
+      hidden: true
+
+    - name: cols_text
+      type: String
+      hidden: true
+      
+    - name: nd_num
+      type: Integer
+      default: 1
+      hidden: true   
+      
+...

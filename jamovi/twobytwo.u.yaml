@@ -1,0 +1,33 @@
+title: 2x2 Tables
+name: twobytwo
+jus: '3.0'
+stage: 0
+compilerMode: tame
+children:
+  - type: CustomControl
+    name: tableControl
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: ComboBox
+        name: output_type
+      - type: TextBox
+        name: conf_level
+        format: number
+  - type: CollapseBox
+    label: Options
+    collapsed: true
+    margin: large
+    children:
+      - type: CustomControl
+        name: decimal_inputs
+      - type: Label
+        label: Display
+        children:
+          - type: LayoutBox
+            margin: large
+            children:
+              - type: CustomControl
+                name: size_inputs
+              - type: CustomControl
+                name: plotLabels

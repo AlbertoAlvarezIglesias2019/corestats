@@ -1,0 +1,23 @@
+---
+name:  twobytwo
+title: 2x2 Tables
+jrs:   '1.1'
+
+items:
+    - name: ghostplot
+      type: Image
+      width: 900
+      height: 1
+      renderFun: .ghostplot
+
+    - name:  tablestyle_test_1
+      type:  Html
+
+    - name:  tablestyle_test_2
+      type:  Html
+
+    - name:  tablestyle_test_3
+      type:  Html
+
+
+...
