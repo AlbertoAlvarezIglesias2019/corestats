@@ -10,16 +10,19 @@ children:
       - type: Label
         label: Data Input Method
         children:
-          - type: RadioButton
-            name: mode_variables_btn
-            optionName: input_mode
-            optionPart: use_variables
-            label: Variables from dataset
-          - type: RadioButton
-            name: mode_matrix_btn
-            optionName: input_mode
-            optionPart: use_matrix
-            label: Summarised data in a table
+          - type: LayoutBox
+            style: inline
+            children:
+              - type: RadioButton
+                name: mode_variables_btn
+                optionName: input_mode
+                optionPart: use_variables
+                label: Variables from dataset
+              - type: RadioButton
+                name: mode_matrix_btn
+                optionName: input_mode
+                optionPart: use_matrix
+                label: Summarised data in a table
 
 # 2. Named LayoutBox wrapper for the variable selectors
   - type: VariableSupplier
