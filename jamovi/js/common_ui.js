@@ -109,6 +109,7 @@ module.exports = {
         const sliders = [
             { name: 'font_size', id: 'font', label: 'Font Size', min: 8, max: 30, step: 1, def: 12, fix: 0 },
             { name: 'point_size', id: 'point', label: 'Point Size', min: 1, max: 15, step: 1, def: 2, fix: 1 },
+            { name: 'fontlabel_size', id: 'fontlabel', label: 'Font Label Size', min: 1, max: 15, step: 1, def: 2, fix: 1 },
             { name: 'line_size', id: 'line', label: 'Line Size', min: 0.2, max: 3.0, step: 0.1, def: 1.0, fix: 1 }
         ];
 
@@ -140,65 +141,79 @@ module.exports = {
     },
 
     // =========================================================================
-    // 2b. DYNAMIC SLIDERS (Decimals) - Single Line Layout
+    // 2b. DYNAMIC STEPPERS (Decimals) - Single Line Layout
     // =========================================================================
     decimal_inputs_creating: function(ui, event) {
         if (!ui.decimal_inputs) return;
         let $element = ui.decimal_inputs.$el;
 
-        // Flexbox styles to put the title and sliders on one horizontal line
+        // Flexbox styles to put the title and steppers on one horizontal line
         let htmlContent = `
             <style>
                 .dec-panel { 
-                    display: flex; align-items: center; gap: 15px;
-                    padding: 4px 8px; font-family: sans-serif; width: 100%; 
+                    display: flex; align-items: center; gap: 12px;
+                    padding: 4px 8px; font-family: inherit; width: 100%; 
                     box-sizing: border-box; margin-bottom: 10px; 
                 }
                 .dec-main-label {
-                    font-size: 12px; font-weight: bold; color: #444; flex-shrink: 0; margin-left: 8px;
+                    font-size: 13px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 8px;
                 }
                 .dec-row { 
-                    display: flex; align-items: center; gap: 8px; flex-grow: 1;
+                    display: flex; align-items: center; gap: 8px;
                 }
-                .dec-label { font-size: 10px; font-weight: normal; color: #666; flex-shrink: 0; }
-                .dec-val { font-size: 10px; color: #666; width: 15px; text-align: right; flex-shrink: 0; }
+                .dec-label { 
+                    font-size: 13px; font-weight: normal; color: #333; flex-shrink: 0; 
+                }
                 
-                /* Slider track - made slightly thicker and a darker gray, forced full opacity */
-                .dec-slider { 
-                    -webkit-appearance: none; appearance: none; flex-grow: 1; height: 4px; 
-                    background: #cbd5e1 !important; border-radius: 9999px; outline: none; margin: 0; 
-                    min-width: 40px; opacity: 1 !important; transition: background 0.2s ease;
+                /* Stepper container & buttons */
+                .dec-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
                 }
-                .dec-slider:hover { background: #94a3b8 !important; }
-                
-                /* Slider thumb (the circle) - made slightly larger with a shadow */
-                .dec-slider::-webkit-slider-thumb { 
-                    -webkit-appearance: none; appearance: none; width: 12px; height: 12px; 
-                    border-radius: 50%; background: #185adb !important; cursor: pointer; 
-                    opacity: 1 !important; box-shadow: 0 1px 3px rgba(24, 90, 219, 0.4);
-                    transition: transform 0.1s ease, background-color 0.1s ease;
+                .dec-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 13px; font-weight: bold; width: 22px; height: 22px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
                 }
-                .dec-slider::-webkit-slider-thumb:hover { 
-                    background: #0f44ab !important; transform: scale(1.2); 
+                .dec-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .dec-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .dec-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .dec-val { 
+                    font-size: 12px; font-weight: bold; color: #333; 
+                    width: 20px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 22px;
                 }
             </style>
             <div class="dec-panel">
                 <span class="dec-main-label">Decimals:</span>
         `;
 
-        const sliders = [
+        const controls = [
             { name: 'nd_num', id: 'dec1', label: 'Numerical', min: 0, max: 5, step: 1, def: 1, fix: 0 },
             { name: 'nd_cat', id: 'dec2', label: 'Categorical', min: 0, max: 5, step: 1, def: 1, fix: 0 }
         ];
 
-        sliders.forEach(s => {
+        controls.forEach(s => {
             if (ui[s.name]) {
-                let initVal = (ui[s.name].value() !== null) ? ui[s.name].value() : s.def;
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
                 htmlContent += `
                     <div class="dec-row">
                         <span class="dec-label">${s.label}</span>
-                        <input type="range" id="${s.id}-slider" name="${s.name}" class="dec-slider" min="${s.min}" max="${s.max}" step="${s.step}" value="${initVal}">
-                        <span id="${s.id}-display" class="dec-val">${parseFloat(initVal).toFixed(s.fix)}</span>
+                        <div class="dec-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="dec-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="dec-val">${initVal.toFixed(s.fix)}</span>
+                            <button type="button" id="${s.id}-plus" class="dec-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
                     </div>`;
             }
         });
@@ -207,12 +222,25 @@ module.exports = {
         $element.html(htmlContent);
 
         // Bind events
-        sliders.forEach(s => {
+        controls.forEach(s => {
             if (ui[s.name]) {
-                $element.find(`#${s.id}-slider`).on('input', function() {
-                    const parsedVal = parseFloat(this.value);
-                    $element.find(`#${s.id}-display`).text(parsedVal.toFixed(s.fix));
-                    ui[s.name].setValue(parsedVal);
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let newVal = Math.min(s.max, Math.max(s.min, currentVal + delta));
+                    
+                    $element.find(`#${s.id}-display`).text(newVal.toFixed(s.fix));
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
                 });
             }
         });
@@ -857,6 +885,194 @@ module.exports = {
         $container.find('#jmv-summp1-n').on('input', function() { if (ui.summ_p1_n) ui.summ_p1_n.setValue(parseInt(this.value) || 1); });
         $container.find('#jmv-summp2-x').on('input', function() { if (ui.summ_p2_x) ui.summ_p2_x.setValue(parseInt(this.value) || 0); });
         $container.find('#jmv-summp2-n').on('input', function() { if (ui.summ_p2_n) ui.summ_p2_n.setValue(parseInt(this.value) || 1); });
+    },
+
+    // =========================================================================
+    // 4f. 2x2 CONTINGENCY TABLE INPUT
+    // =========================================================================
+    tableControl_creating: function(ui, event) {
+        module.exports.renderTablePanel(ui);
+    },
+
+    renderTablePanel: function(ui) {
+        let $container = ui.tableControl.$el;
+
+        if (!ui.tableSpecs) {
+            $container.html(`
+                <div style="width: 100%; box-sizing: border-box; padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold; font-size: 13px;">
+                    Error: 'tableSpecs' option is missing from your .a.yaml!
+                </div>
+            `);
+            module.exports.fitCardToPanel($container);
+            return;
+        }
+
+        const specs = module.exports.getParsedSpecs(ui);
+
+        let html = `
+            <div style="width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif; margin-bottom: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <span style="font-weight: bold; color: #333; font-size: 14px;">2×2 Contingency Table Counts</span>
+                    <button type="button" class="twobytwo-reset-btn" style="border: 1px solid #ccc; background: #fff; color: #444; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600;">
+                        Clear Counts
+                    </button>
+                </div>
+
+                <table style="border-collapse: collapse; table-layout: fixed; width: 100%; text-align: center; background: white; font-size: 14px;">
+                    <thead>
+                        <tr>
+                            <th rowspan="2" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; color: #444; width: 32%; font-size: 13px;">Exposure / Test</th>
+                            <th colspan="2" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; color: #333; font-weight: bold; font-size: 13px;">Outcome / Condition</th>
+                            <th rowspan="2" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; color: #333; width: 16%; font-size: 13px;">Total</th>
+                        </tr>
+                        <tr>
+                            <th style="border: 1px solid #ddd; padding: 6px; background: #f8f9fa; color: #444; width: 26%;">
+                                <input type="text" class="twobytwo-label-input" data-key="col1" value="${module.exports.escapeHtml(specs.col1)}" style="width: 100%; box-sizing: border-box; border: 1px solid transparent; background: transparent; text-align: center; font-weight: 600; font-size: 13px; color: #333;" title="Click to edit column label">
+                            </th>
+                            <th style="border: 1px solid #ddd; padding: 6px; background: #f8f9fa; color: #444; width: 26%;">
+                                <input type="text" class="twobytwo-label-input" data-key="col2" value="${module.exports.escapeHtml(specs.col2)}" style="width: 100%; box-sizing: border-box; border: 1px solid transparent; background: transparent; text-align: center; font-weight: 600; font-size: 13px; color: #333;" title="Click to edit column label">
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td style="border: 1px solid #ddd; padding: 6px; background: #f8f9fa; text-align: left;">
+                                <input type="text" class="twobytwo-label-input" data-key="row1" value="${module.exports.escapeHtml(specs.row1)}" style="width: 100%; box-sizing: border-box; border: 1px solid transparent; background: transparent; text-align: left; font-weight: 600; font-size: 13px; color: #333;" title="Click to edit row label">
+                            </td>
+                            <td style="border: 1px solid #ddd; padding: 6px;">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%;">
+                                    <span style="font-size: 13px; font-weight: bold; color: #666; white-space: nowrap; flex-shrink: 0;">a =</span>
+                                    <input type="number" min="0" step="1" class="twobytwo-cell-input basic-text-box" data-cell="a" value="${specs.a}" style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; text-align: right; background: white; color: #333;">
+                                </div>
+                            </td>
+                            <td style="border: 1px solid #ddd; padding: 6px;">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%;">
+                                    <span style="font-size: 13px; font-weight: bold; color: #666; white-space: nowrap; flex-shrink: 0;">b =</span>
+                                    <input type="number" min="0" step="1" class="twobytwo-cell-input basic-text-box" data-cell="b" value="${specs.b}" style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; text-align: right; background: white; color: #333;">
+                                </div>
+                            </td>
+                            <td class="twobytwo-total-r1" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; font-weight: bold; font-size: 14px; color: #333;">0</td>
+                        </tr>
+                        <tr>
+                            <td style="border: 1px solid #ddd; padding: 6px; background: #f8f9fa; text-align: left;">
+                                <input type="text" class="twobytwo-label-input" data-key="row2" value="${module.exports.escapeHtml(specs.row2)}" style="width: 100%; box-sizing: border-box; border: 1px solid transparent; background: transparent; text-align: left; font-weight: 600; font-size: 13px; color: #333;" title="Click to edit row label">
+                            </td>
+                            <td style="border: 1px solid #ddd; padding: 6px;">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%;">
+                                    <span style="font-size: 13px; font-weight: bold; color: #666; white-space: nowrap; flex-shrink: 0;">c =</span>
+                                    <input type="number" min="0" step="1" class="twobytwo-cell-input basic-text-box" data-cell="c" value="${specs.c}" style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; text-align: right; background: white; color: #333;">
+                                </div>
+                            </td>
+                            <td style="border: 1px solid #ddd; padding: 6px;">
+                                <div style="display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%;">
+                                    <span style="font-size: 13px; font-weight: bold; color: #666; white-space: nowrap; flex-shrink: 0;">d =</span>
+                                    <input type="number" min="0" step="1" class="twobytwo-cell-input basic-text-box" data-cell="d" value="${specs.d}" style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 5px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 14px; text-align: right; background: white; color: #333;">
+                                </div>
+                            </td>
+                            <td class="twobytwo-total-r2" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; font-weight: bold; font-size: 14px; color: #333;">0</td>
+                        </tr>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <th style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; text-align: left; font-size: 13px; color: #333;">Total</th>
+                            <td class="twobytwo-total-c1" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; font-weight: bold; font-size: 14px; color: #333;">0</td>
+                            <td class="twobytwo-total-c2" style="border: 1px solid #ddd; padding: 7px; background: #f1f1f1; font-weight: bold; font-size: 14px; color: #333;">0</td>
+                            <td class="twobytwo-total-grand" style="border: 1px solid #ddd; padding: 7px; background: #eef4f8; font-weight: bold; font-size: 14px; color: #007bff;">0</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        `;
+
+        $container.html(html);
+        module.exports.fitCardToPanel($container);
+
+        // Compute initial totals from persisted specs
+        module.exports.recalculateTotals($container, specs);
+
+        // --- REALTIME EVENT MONITORS ---
+        $container.find('.twobytwo-cell-input').on('input change', function() {
+            const cellKey = this.getAttribute('data-cell');
+            const val = this.value.trim();
+            const updatedSpecs = module.exports.updateCellSpec(ui, cellKey, val);
+            module.exports.recalculateTotals($container, updatedSpecs);
+        });
+
+        $container.find('.twobytwo-label-input').on('change', function() {
+            const labelKey = this.getAttribute('data-key');
+            const val = this.value.trim();
+            module.exports.updateCellSpec(ui, labelKey, val);
+        });
+
+        $container.find('.twobytwo-reset-btn').on('click', function() {
+            module.exports.resetTableSpecs(ui);
+        });
+    },
+
+    getParsedSpecs: function(ui) {
+        const defaults = {
+            a: "",
+            b: "",
+            c: "",
+            d: "",
+            row1: "Exposed / Test (+)",
+            row2: "Unexposed / Test (−)",
+            col1: "Disease (+)",
+            col2: "Disease (−)"
+        };
+        try {
+            const raw = ui.tableSpecs.getValue();
+            if (raw) {
+                return Object.assign(defaults, JSON.parse(raw));
+            }
+        } catch (e) {}
+        return defaults;
+    },
+
+    updateCellSpec: function(ui, key, value) {
+        if (!ui.tableSpecs) return {};
+        const specs = module.exports.getParsedSpecs(ui);
+        specs[key] = value;
+        ui.tableSpecs.setValue(JSON.stringify(specs));
+        return specs;
+    },
+
+    resetTableSpecs: function(ui) {
+        if (!ui.tableSpecs) return;
+        const specs = module.exports.getParsedSpecs(ui);
+        specs.a = "";
+        specs.b = "";
+        specs.c = "";
+        specs.d = "";
+        ui.tableSpecs.setValue(JSON.stringify(specs));
+        module.exports.renderTablePanel(ui);
+    },
+
+    recalculateTotals: function($container, specs) {
+        const a = specs.a === "" ? 0 : parseFloat(specs.a);
+        const b = specs.b === "" ? 0 : parseFloat(specs.b);
+        const c = specs.c === "" ? 0 : parseFloat(specs.c);
+        const d = specs.d === "" ? 0 : parseFloat(specs.d);
+
+        const r1 = (isNaN(a) ? 0 : a) + (isNaN(b) ? 0 : b);
+        const r2 = (isNaN(c) ? 0 : c) + (isNaN(d) ? 0 : d);
+        const c1 = (isNaN(a) ? 0 : a) + (isNaN(c) ? 0 : c);
+        const c2 = (isNaN(b) ? 0 : b) + (isNaN(d) ? 0 : d);
+        const grand = r1 + r2;
+
+        $container.find('.twobytwo-total-r1').text(r1.toLocaleString());
+        $container.find('.twobytwo-total-r2').text(r2.toLocaleString());
+        $container.find('.twobytwo-total-c1').text(c1.toLocaleString());
+        $container.find('.twobytwo-total-c2').text(c2.toLocaleString());
+        $container.find('.twobytwo-total-grand').text(grand.toLocaleString());
+    },
+
+    escapeHtml: function(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
     },
 
     // =========================================================================
@@ -1706,6 +1922,7 @@ module.exports = {
         if (ui.summary_2g_input_container && ui.summary_2g_input_container.$el) module.exports.renderSummary2GInput(ui);
         if (ui.summary_p_input_container && ui.summary_p_input_container.$el) module.exports.renderSummaryPInput(ui);
         if (ui.summary_p_2g_input_container && ui.summary_p_2g_input_container.$el) module.exports.renderSummaryP2GInput(ui);
+        if (ui.tableControl && ui.tableControl.$el) module.exports.renderTablePanel(ui);
 
         // Safely trigger Regression renders if their containers exist in the current UI
         if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
@@ -1714,6 +1931,7 @@ module.exports = {
         if (ui.plotControl && ui.plotControl.$el) module.exports.renderPlotPanel(ui, this);
         
         window.addEventListener('resize', () => {
+            if (ui.tableControl && ui.tableControl.$el) module.exports.fitCardToPanel(ui.tableControl.$el);
             if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.fitCardToPanel(ui.interactionsControl.$el);
             if (ui.predictionControl && ui.predictionControl.$el) module.exports.fitCardToPanel(ui.predictionControl.$el);
             if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
