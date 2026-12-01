@@ -1,0 +1,99 @@
+---
+name:  densityplot
+title: Density Plot
+menuGroup: Core Graph
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: y_axis
+      title: Outcome
+      type: Variable
+      suggested: [ continuous ]
+      permitted: [ numeric ]
+
+    - name: group_by
+      title: Group by
+      type: Variable
+      suggested: [  ordinal, nominal ]
+      permitted: [ factor ]
+
+    - name: panel_by
+      title: Panel by
+      type: Variable
+      suggested: [  ordinal, nominal ]
+      permitted: [ factor ]
+      
+    - name: miss_yn
+      title: Include Missing
+      type: Bool
+      default: false
+
+    - name: log_yn
+      title: Log transform the outcome
+      type: Bool
+      default: false
+      
+    - name: legend_pos
+      title: ''
+      type: List
+      options:
+        - title: None
+          name:  none
+        - title: Left
+          name:  left
+        - title: Top
+          name:  top
+        - title: Right
+          name:  right
+        - title: Bottom
+          name:  bottom
+      default: right
+
+
+    - name: font_size
+      title: Font Size
+      type: Integer
+      default: 20
+      min: 8
+      max: 30
+      hidden: true
+
+
+    - name: main_title
+      title: Main Title
+      type: String
+      default: ""
+      hidden: true
+
+    - name: main_subtitle
+      title: Subtitle
+      type: String
+      default: ""
+      hidden: true
+
+    - name: outcome_text
+      type: String
+      hidden: true
+
+    - name: groupby_text
+      title: Panel Prefix Text
+      type: String
+      default: ""
+      hidden: true
+
+    - name: panelby_text
+      title: Panel Prefix Text
+      type: String
+      default: ""
+      hidden: true
+      
+    - name: miss_text
+      title: Missing Values Label
+      type: String
+      default: "(Unknown)"
+      hidden: true
+...
