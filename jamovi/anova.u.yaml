@@ -29,33 +29,27 @@ children:
     children:
       - type: CheckBox
         name: plotdata_yn
-      - type: Label
-        label: Hypothesis Test
+      - type: CheckBox
+        name: miss_yn
+  - type: CustomControl
+    name: decimal_inputs
+  - type: Label
+    label: Hypothesis Test
+    children:
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: ev
-              - type: CheckBox
-                name: norma_assess_yn
-      - type: CustomControl
-        name: decimal_inputs
+          - type: CheckBox
+            name: ev
+          - type: CheckBox
+            name: norma_assess_yn
+
 
   - type: CollapseBox
     label: Options
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: Missing Values
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: miss_yn
-                
       - type: Label
         label: Display
         children:
