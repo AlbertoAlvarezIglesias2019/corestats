@@ -1,8 +1,10 @@
 #' @title One-Way ANOVA Test and Summary Tables
-#' @description This function performs a one-way ANOVA test, providing descriptive statistics,
-#'   ANOVA results, and formatted HTML tables using base R and `data.table` (no `dplyr` or `broom`).
+#' @description This function performs a one-way ANOVA test, providing descriptive statistics
+#'   (means and standard deviations) including an Overall summary row and a conditional
+#'   missing-group count row, ANOVA results, and formatted HTML tables using base R and
+#'   `data.table` (no `dplyr` or `broom`).
 #'
-#' @param data A `data.frame` or `tibble` containing the variables.
+#' @param data A `data.frame` or `data.table` containing the variables.
 #' @param variable A character string specifying the name of the numeric variable
 #'   (dependent variable) for the analysis.
 #' @param by A character string specifying the name of the categorical variable
@@ -11,32 +13,40 @@
 #' @param ev A logical value (`TRUE` by default) to assume equal variances. If `FALSE`,
 #'   the function will perform a Welch one-way ANOVA test.
 #' @param font_size An integer specifying the font size for the output tables.
-#' @param miss_yn A logical value (`FALSE` by default) to include a "missing" column
-#'   in the descriptive statistics table.
+#' @param miss_yn A logical value (`FALSE` by default) to include a missing values column
+#'   and missing grouping row in the descriptive statistics table.
+#' @param miss_text A character string for the missing values column header and missing
+#'   grouping row label. Defaults to `"Mis"`.
 #'
 #' @return A `list` containing two elements:
 #'   \itemize{
-#'     \item \strong{table_summ}: A `kableExtra` HTML table with descriptive statistics.
+#'     \item \strong{table_summ}: A `kableExtra` HTML table with group, Overall, and conditional missing-group counts.
 #'     \item \strong{table_infe}: A `kableExtra` HTML table with the ANOVA results.
 #'   }
+#' @seealso \code{\link[stats]{aov}}, \code{\link[stats]{oneway.test}}
+#' @importFrom stats aov oneway.test sd complete.cases setNames
+#' @importFrom data.table as.data.table data.table setnames copy
+#' @importFrom knitr kable
+#' @importFrom kableExtra kable_styling add_header_above column_spec row_spec footnote
+#'
 #' @examples
 #' # Example using the built-in `mtcars` dataset
-#' # We will test if the number of cylinders affects miles per gallon
 #' mtcars$cyl <- as.factor(mtcars$cyl)
 #'
 #' # Run the ANOVA test assuming equal variances
-#' fit <- anova_results <- rcs_anova_test(
+#' anova_results <- rcs_anova_test(
 #'   data = mtcars,
 #'   variable = "mpg",
 #'   by = "cyl",
 #'   nd_num = 2,
 #'   ev = TRUE,
-#'   font_size = 14
+#'   font_size = 14,
+#'   miss_yn = TRUE
 #' )
 #'
-#' # Access the tables and plot
-#' fit$table_summ
-#' fit$table_infe
+#' # Access the tables
+#' anova_results$table_summ
+#' anova_results$table_infe
 #'
 #' # Run the ANOVA test without assuming equal variances (Welch's test)
 #' anova_welch_results <- rcs_anova_test(
@@ -52,8 +62,6 @@
 #' anova_welch_results$table_summ
 #' anova_welch_results$table_infe
 #'
-#'
-#'
 #' @export
 rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size, miss_yn = FALSE,
                            miss_text = "Mis") {
@@ -62,13 +70,15 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
   nd <- nd_num
   
   # --- 1. PREPARE DATA AND CHECK SIZES ---
-  dt <- data.table::as.data.table(data)
+  dt <- data.table::copy(data.table::as.data.table(data))
   
   var_data <- dt[[variable]]
   by_data <- factor(dt[[by]])
   
-  temp <- table(by_data)
-  if (any(temp < 2)) return(NULL)
+  # Check valid sample sizes per group
+  valid_idx <- stats::complete.cases(var_data, by_data)
+  temp <- table(by_data[valid_idx])
+  if (length(temp) < 2 || any(temp < 2)) return(NULL)
   
   # Run the one-way ANOVA and extract summary table elements directly using base R
   fit <- stats::aov(var_data ~ by_data)
@@ -83,19 +93,47 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
     p.value = aov_summary[, "Pr(>F)"]
   )
   
-  # Calculate descriptive statistics using data.table
-  fit2 <- dt[, .(
+  # Calculate descriptive statistics per known group using data.table
+  fit2 <- dt[!is.na(get(by)), .(
     nn = .N,
     mm = sum(is.na(get(variable))),
     me = mean(get(variable), na.rm = TRUE),
-    sd = sd(get(variable), na.rm = TRUE)
+    sd = stats::sd(get(variable), na.rm = TRUE)
   ), by = get(by)]
   data.table::setnames(fit2, 1, by)
+  fit2[[by]] <- as.character(fit2[[by]])
   
   fit2[, `:=`(
     me = ndformat(me, nd),
     sd = ndformat(sd, nd)
   )]
+  
+  # Calculate Overall summary row across valid groups
+  fit2_total <- dt[!is.na(get(by)), .(
+    grp = "Overall",
+    nn = .N,
+    mm = sum(is.na(get(variable))),
+    me = ndformat(mean(get(variable), na.rm = TRUE), nd),
+    sd = ndformat(stats::sd(get(variable), na.rm = TRUE), nd)
+  )]
+  data.table::setnames(fit2_total, 1, by)
+  
+  # Combine group rows and Overall row
+  fit2 <- rbind(fit2, fit2_total)
+  
+  # Append missing-group row with counts only when missing grouping values exist and miss_yn == TRUE
+  has_unk <- any(is.na(dt[[by]])) & miss_yn
+  if (has_unk) {
+    fit2_unk <- dt[is.na(get(by)), .(
+      grp = miss_text,
+      nn = .N,
+      mm = sum(is.na(get(variable))),
+      me = "",
+      sd = ""
+    )]
+    data.table::setnames(fit2_unk, 1, by)
+    fit2 <- rbind(fit2, fit2_unk)
+  }
   
   # Format the p-value with boundary conditions
   fit1[, p.value := pvformat(p.value)]
@@ -113,19 +151,21 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
   dframe_summ_df <- as.data.frame(dframe_summ)
   row.names(dframe_summ_df) <- NULL
   
-  header_vector <- setNames(c(3, 2), c(" ", variable))
+  header_vector <- stats::setNames(c(3, 2), c(" ", variable))
   if (!imis) {
-    header_vector <- setNames(c(2, 2), c(" ", variable))
+    header_vector <- stats::setNames(c(2, 2), c(" ", variable))
   }
   
-  caption_html_summ <- paste(
+  caption_html_summ <- paste0(
     "<p style='text-align: left; margin-left: 0; font-size: ",
     font_size + 2,
-    "px; color: maroon; font-weight: bold;'>Descriptive Statistics</p>",
-    sep = ""
+    "px; color: maroon; font-weight: bold;'>Descriptive Statistics</p>"
   )
   
-  if (!imis) alit <- "lccc" else alit <- "lcccc"
+  # Place horizontal line directly above Overall (second-to-last if missing-group row exists, else last)
+  sep_row <- if (has_unk) nrow(dframe_summ_df) - 1 else nrow(dframe_summ_df)
+  
+  alit <- if (!imis) "lccc" else "lcccc"
   table_out_summ <- knitr::kable(
     dframe_summ_df,
     format = "html",
@@ -141,7 +181,7 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
     ) |>
     kableExtra::add_header_above(header_vector) |>
     kableExtra::column_spec(
-      column = 1:dim(dframe_summ_df)[2],
+      column = 1:ncol(dframe_summ_df),
       border_left = "1px solid #ddd",
       border_right = "1px solid #ddd",
       extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
@@ -154,6 +194,10 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
       row = 0,
       bold = TRUE,
       extra_css = "white-space: nowrap; border-bottom: 2px solid #666; padding-left: 10px; padding-right: 10px;"
+    ) |>
+    kableExtra::row_spec(
+      row = sep_row,
+      extra_css = "border-top: 2px solid #666;"
     )
   
   # --- 3. BUILD THE INFERENCE DATA AND HTML STRINGS ---
@@ -172,11 +216,10 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
   
   col_headers_infe <- c("Source", "df", "Sum of<br> Squares", "Mean Square", "F", "P-value")
   
-  caption_html_infe <- paste(
+  caption_html_infe <- paste0(
     "<p style='text-align: left; margin-left: 0; font-size: ",
     font_size + 2,
-    "px; color: maroon; font-weight: bold;'>One-Way ANOVA test</p>",
-    sep = ""
+    "px; color: maroon; font-weight: bold;'>One-Way ANOVA test</p>"
   )
   
   fit1[, `:=`(
@@ -205,7 +248,7 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
       font_size = font_size
     ) |>
     kableExtra::column_spec(
-      column = 1:dim(dframe_infe_df)[2],
+      column = 1:ncol(dframe_infe_df),
       border_left = "0.5px solid #ddd",
       border_right = "0.5px solid #ddd",
       extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
@@ -233,17 +276,16 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
     
     col_headers_welch <- c("Numerator df", "Denominator df", "F", "P-value<sup>1</sup>")
     
-    caption_html_welch <- paste(
+    caption_html_welch <- paste0(
       "<p style='text-align: left; margin-left: 0; font-size: ",
       font_size + 2,
-      "px; color: maroon; font-weight: bold;'>Welch One-Way ANOVA Test</p>",
-      sep = ""
+      "px; color: maroon; font-weight: bold;'>Welch One-Way ANOVA Test</p>"
     )
     
     table_out_infe <- knitr::kable(
       dframe_welch,
       format = "html",
-      align = "lccccc",
+      align = "cccc",
       col.names = col_headers_welch,
       caption = caption_html_welch,
       escape = FALSE
@@ -254,7 +296,7 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
         font_size = font_size
       ) |>
       kableExtra::column_spec(
-        column = 1:dim(dframe_welch)[2],
+        column = 1:ncol(dframe_welch),
         border_left = "1px solid #ddd",
         border_right = "1px solid #ddd",
         extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
@@ -269,7 +311,7 @@ rcs_anova_test <- function(data, variable, by, nd_num = 1, ev = TRUE, font_size,
         extra_css = "border-bottom: 1.5px solid #666; border-top: 1px solid #ddd;"
       ) |>
       kableExtra::footnote(
-        number = paste("<i>", fit_welch$method, "</i>"),
+        number = paste0("<i>", fit_welch$method, "</i>"),
         escape = FALSE
       )
   }
