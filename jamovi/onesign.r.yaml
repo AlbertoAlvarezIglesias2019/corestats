@@ -1,0 +1,42 @@
+---
+name:  onesign
+title: One-Sample Sign
+jrs:   '1.1'
+
+items:
+
+    - name: ghostplot
+      type: Image
+      width: 900
+      height: 1
+      renderFun: .ghostplot
+
+
+    - name:  tablestyle_ttest
+      type:  Html
+
+    - name:  tablestyle_boot
+      type:  Html
+      clearWith:
+          - variable
+      visible: (boot_yn)
+  
+     
+    - name: boot_plot_interval
+      title: Bootstrap Interval
+      type: Image
+      width: 500
+      height: 300
+      renderFun: .boot_plot_interval
+      visible: (boot_yn && boot_intervalplot_yn) 
+      
+    - name: boot_plot_null
+      title: Bootstrap Null Distribution
+      type: Image
+      width: 500
+      height: 300
+      renderFun: .boot_plot_null
+      visible: (boot_yn && testyn_test && boot_nullplot_yn)
+      
+
+...
