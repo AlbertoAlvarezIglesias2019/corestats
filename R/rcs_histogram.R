@@ -56,7 +56,7 @@
 #'     applied.
 #' }
 #'
-#' @seealso \code{\link{rcs_barchart}}
+#' @seealso \code{\link{rcs_densityplot}}, \code{\link{rcs_barchart}}
 #'
 #' @examples
 #' \dontrun{
@@ -243,9 +243,9 @@ rcs_histogram <- function(data,
       expand = ggplot2::expansion(mult = c(0, 0.05))
     )
   
-  # Faceting (Panel by -> panel_by)
+  # Faceting (multi-column grid layout)
   if (!is.null(panel_by)) {
-    fp <- fp + ggplot2::facet_wrap(~panel_by_VAR, ncol = 1)
+    fp <- fp + ggplot2::facet_wrap(~panel_by_VAR)
   }
   
   # Log10 transformation on X-axis scale
