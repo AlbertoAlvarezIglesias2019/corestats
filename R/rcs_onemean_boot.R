@@ -230,7 +230,7 @@ rcs_onemean_boot <- function(data, variable, conf_boot, nh_boot, alt_boot, nd_nu
       ) +
       #ggplot2::geom_vline(xintercept = percentile_ci, color = "#2ECC71", linewidth = 1) +
       ggplot2::labs(
-        title = "Simulation-Based Bootstrap Distribution",
+        title = "Simulation-Based Bootstrap Distribution of the Sample Means",
         x = "stat",
         y = "count"
       ) +
