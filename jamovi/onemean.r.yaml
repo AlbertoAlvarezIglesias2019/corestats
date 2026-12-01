@@ -30,7 +30,7 @@ items:
   
      
     - name: boot_plot_interval
-      title: Bootstrap Intervals
+      title: Bootstrap Interval
       type: Image
       width: 500
       height: 300
