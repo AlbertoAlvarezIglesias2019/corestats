@@ -4,8 +4,6 @@ jus: '3.0'
 stage: 0
 compilerMode: tame
 children:
-
-# 2. Named LayoutBox wrapper for the variable selectors
   - type: VariableSupplier
     name: variables_panel
     persistentItems: false
