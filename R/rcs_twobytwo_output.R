@@ -24,9 +24,9 @@
 #'   is present), adds 0.5 to all cells for ratio calculations (default `FALSE`).
 #' @param auto_cc Logical; automatically apply Haldane-Anscombe +0.5 correction to ratio
 #'   metrics when any cell is 0 (default `TRUE`).
-#' @param nd_num Integer specifying decimal places for ratios and estimates (default `2`).
-#' @param nd_pct Integer specifying decimal places for percentages/proportions (default `1`).
-#' @param font_size Integer specifying the font size for the output tables (default `14`).
+#' @param nd_num Integer specifying decimal places for continuous ratios and estimates (default `2`).
+#' @param nd_cat Integer specifying decimal places for categorical outputs / percentages (default `1`).
+#' @param font_size Integer specifying the font size for the output tables (default `20`).
 #'
 #' @return A `list` containing:
 #'   \itemize{
@@ -46,7 +46,7 @@
 #'   exposure_title = "Treatment Arm",
 #'   outcome_title  = "Primary Endpoint",
 #'   nd_num         = 2,
-#'   nd_pct         = 1,
+#'   nd_cat         = 3,
 #'   font_size      = 14
 #' )
 #'
@@ -63,7 +63,7 @@
 #'   exposure_title = "Index Test",
 #'   outcome_title  = "Reference Standard",
 #'   nd_num         = 2,
-#'   nd_pct         = 1
+#'   nd_cat         = 2
 #' )
 #'
 #' diag_res$table_counts
@@ -81,7 +81,8 @@
 #'   col_labels = c("Hospitalized", "Not Hospitalized"),
 #'   conf_level = 0.99,
 #'   auto_cc    = TRUE,
-#'   nd_num     = 3
+#'   nd_num     = 3,
+#'   nd_cat     = 1
 #' )
 #'
 #' rare_res$table_assoc
@@ -96,7 +97,7 @@ rcs_twobytwo_output <- function(a, b, c, d,
                                 continuity_correction = FALSE,
                                 auto_cc = TRUE,
                                 nd_num = 2,
-                                nd_pct = 1,
+                                nd_cat = 1,
                                 font_size = 20) {
   
   # --- 1. VALIDATE INPUTS & COMPUTE MARGINALS ---
@@ -146,18 +147,20 @@ rcs_twobytwo_output <- function(a, b, c, d,
   
   # --- 2. BUILD 2x2 CONTINGENCY TABLE (table_counts) ---
   fmt_cell <- function(cnt, denom) {
-    pct <- if (denom > 0) paste0(" (", ndformat(100 * cnt / denom, nd_pct), "%)") else ""
+    pct <- if (denom > 0) paste0(" (", ndformat(100 * cnt / denom, nd_cat), "%)") else ""
     paste0(formatC(cnt, format = "f", digits = 0, big.mark = ","), pct)
   }
+  
+  full_pct_str <- paste0(" (", ndformat(100, nd_cat), "%)")
   
   counts_dt <- data.table::data.table(
     Group = c(row_labels[1], row_labels[2], "Total"),
     Col1  = c(fmt_cell(a, r1), fmt_cell(c, r2), fmt_cell(c1, N)),
     Col2  = c(fmt_cell(b, r1), fmt_cell(d, r2), fmt_cell(c2, N)),
     Total = c(
-      paste0(formatC(r1, format = "f", digits = 0, big.mark = ","), " (100.0%)"),
-      paste0(formatC(r2, format = "f", digits = 0, big.mark = ","), " (100.0%)"),
-      paste0(formatC(N,  format = "f", digits = 0, big.mark = ","), " (100.0%)")
+      paste0(formatC(r1, format = "f", digits = 0, big.mark = ","), full_pct_str),
+      paste0(formatC(r2, format = "f", digits = 0, big.mark = ","), full_pct_str),
+      paste0(formatC(N,  format = "f", digits = 0, big.mark = ","), full_pct_str)
     )
   )
   
@@ -274,9 +277,9 @@ rcs_twobytwo_output <- function(a, b, c, d,
       "Fisher's Exact Test"
     ),
     Estimate = c(
-      paste0(ndformat(p1 * 100, nd_pct), "%"),
-      paste0(ndformat(p2 * 100, nd_pct), "%"),
-      paste0(ndformat(arr * 100, nd_pct), "%"),
+      paste0(ndformat(p1 * 100, nd_cat), "%"),
+      paste0(ndformat(p2 * 100, nd_cat), "%"),
+      paste0(ndformat(arr * 100, nd_cat), "%"),
       if (is.finite(nnt_est)) ndformat(nnt_est, 1) else "∞",
       ndformat(rr, nd_num),
       ndformat(or, nd_num),
@@ -284,9 +287,9 @@ rcs_twobytwo_output <- function(a, b, c, d,
       if (!is.na(fisher_or) && is.finite(fisher_or)) paste0("OR = ", ndformat(fisher_or, nd_num)) else "—"
     ),
     CI = c(
-      paste0(ndformat(w1[1] * 100, nd_pct), "%, ", ndformat(w1[2] * 100, nd_pct), "%"),
-      paste0(ndformat(w2[1] * 100, nd_pct), "%, ", ndformat(w2[2] * 100, nd_pct), "%"),
-      paste0(ndformat(arr_low * 100, nd_pct), "%, ", ndformat(arr_high * 100, nd_pct), "%"),
+      paste0(ndformat(w1[1] * 100, nd_cat), "%, ", ndformat(w1[2] * 100, nd_cat), "%"),
+      paste0(ndformat(w2[1] * 100, nd_cat), "%, ", ndformat(w2[2] * 100, nd_cat), "%"),
+      paste0(ndformat(arr_low * 100, nd_cat), "%, ", ndformat(arr_high * 100, nd_cat), "%"),
       nnt_ci_str,
       paste0(ndformat(rr_low, nd_num), ", ", ndformat(rr_high, nd_num)),
       paste0(ndformat(or_low, nd_num), ", ", ndformat(or_high, nd_num)),
@@ -421,26 +424,26 @@ rcs_twobytwo_output <- function(a, b, c, d,
       "(a × d) / (b × c)"
     ),
     Estimate = c(
-      paste0(ndformat(sens * 100, nd_pct), "%"),
-      paste0(ndformat(spec * 100, nd_pct), "%"),
-      paste0(ndformat(ppv * 100, nd_pct), "%"),
-      paste0(ndformat(npv * 100, nd_pct), "%"),
+      paste0(ndformat(sens * 100, nd_cat), "%"),
+      paste0(ndformat(spec * 100, nd_cat), "%"),
+      paste0(ndformat(ppv * 100, nd_cat), "%"),
+      paste0(ndformat(npv * 100, nd_cat), "%"),
       ndformat(lr_pos, nd_num),
       ndformat(lr_neg, nd_num),
-      paste0(ndformat(acc * 100, nd_pct), "%"),
-      paste0(ndformat(prev * 100, nd_pct), "%"),
+      paste0(ndformat(acc * 100, nd_cat), "%"),
+      paste0(ndformat(prev * 100, nd_cat), "%"),
       #ndformat(youden_j, nd_num),
       ndformat(or, nd_num)
     ),
     CI = c(
-      paste0(ndformat(sens_ci[1] * 100, nd_pct), "%, ", ndformat(sens_ci[2] * 100, nd_pct), "%"),
-      paste0(ndformat(spec_ci[1] * 100, nd_pct), "%, ", ndformat(spec_ci[2] * 100, nd_pct), "%"),
-      paste0(ndformat(ppv_ci[1] * 100, nd_pct), "%, ", ndformat(ppv_ci[2] * 100, nd_pct), "%"),
-      paste0(ndformat(npv_ci[1] * 100, nd_pct), "%, ", ndformat(npv_ci[2] * 100, nd_pct), "%"),
+      paste0(ndformat(sens_ci[1] * 100, nd_cat), "%, ", ndformat(sens_ci[2] * 100, nd_cat), "%"),
+      paste0(ndformat(spec_ci[1] * 100, nd_cat), "%, ", ndformat(spec_ci[2] * 100, nd_cat), "%"),
+      paste0(ndformat(ppv_ci[1] * 100, nd_cat), "%, ", ndformat(ppv_ci[2] * 100, nd_cat), "%"),
+      paste0(ndformat(npv_ci[1] * 100, nd_cat), "%, ", ndformat(npv_ci[2] * 100, nd_cat), "%"),
       paste0(ndformat(lr_pos_ci[1], nd_num), ", ", ndformat(lr_pos_ci[2], nd_num)),
       paste0(ndformat(lr_neg_ci[1], nd_num), ", ", ndformat(lr_neg_ci[2], nd_num)),
-      paste0(ndformat(acc_ci[1] * 100, nd_pct), "%, ", ndformat(acc_ci[2] * 100, nd_pct), "%"),
-      paste0(ndformat(prev_ci[1] * 100, nd_pct), "%, ", ndformat(prev_ci[2] * 100, nd_pct), "%"),
+      paste0(ndformat(acc_ci[1] * 100, nd_cat), "%, ", ndformat(acc_ci[2] * 100, nd_cat), "%"),
+      paste0(ndformat(prev_ci[1] * 100, nd_cat), "%, ", ndformat(prev_ci[2] * 100, nd_cat), "%"),
       #paste0(ndformat(youden_ci[1], nd_num), ", ", ndformat(youden_ci[2], nd_num)),
       paste0(ndformat(or_low, nd_num), ", ", ndformat(or_high, nd_num))
     )
@@ -522,4 +525,3 @@ rcs_twobytwo_output <- function(a, b, c, d,
     )
   )
 }
-
