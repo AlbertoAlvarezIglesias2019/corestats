@@ -18,6 +18,13 @@ children:
             maxItemCount: 1
             isTarget: true
 
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: CheckBox
+        name: miss_yn
+      - type: CustomControl
+        name: decimal_inputs
   # Confidence Interval (Stacked vertically, control inline)
   - type: Label
     label: Confidence Interval
@@ -26,9 +33,8 @@ children:
         margin: large
         style: inline
         children:
-          - type: TextBox
-            name: conf_test
-            format: number
+          - type: CustomControl
+            name: conf_inputs
 
 
   # Hypothesis Test (Stacked vertically, controls wrapped cleanly)
@@ -72,28 +78,13 @@ children:
     collapsed: true
     margin: large
     children:
-      - type: CustomControl
-        name: decimal_inputs
-      - type: Label
-        label: Missing Values
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: miss_yn
-
-                
-      - type: Label
-        label: Display
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels
 
 
 

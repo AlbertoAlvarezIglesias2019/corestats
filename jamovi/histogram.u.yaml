@@ -10,7 +10,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Response
+        label: Outcome
         children:
           - type: VariablesListBox
             name: y_axis

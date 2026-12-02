@@ -39,12 +39,10 @@ options:
       type: Bool
       default: false 
       
-    - name: conf_test
-      title: Confidence level
+    - name: conf_level
       type: Number
-      min: 0
-      max: 100
-      default: 95  
+      default: 95
+      hidden: true 
       
     - name: nh_test
       title: hypothesised mean

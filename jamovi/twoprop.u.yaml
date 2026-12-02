@@ -52,21 +52,26 @@ children:
     name: summary_p_2g_input_container
 
 
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: CheckBox
+        name: miss_yn
+      - type: CustomControl
+        name: decimal_inputs
   # Confidence Interval (Stacked vertically, control inline)
   - type: Label
     label: Confidence Interval
     children:
       - type: LayoutBox
         margin: large
-        style: inline
         children:
-          - type: TextBox
-            name: conf_normal
-            format: number
           - type: ComboBox
             name: meth
-  - type: CustomControl
-    name: decimal_inputs
+          - type: CustomControl
+            name: conf_inputs
+
+
 
   # Hypothesis Test (Stacked vertically, controls wrapped cleanly)
   - type: Label
@@ -112,22 +117,11 @@ children:
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: Missing Values
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: miss_yn
-      - type: Label
-        label: Display
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels
 

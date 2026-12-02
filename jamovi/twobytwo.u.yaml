@@ -11,23 +11,22 @@ children:
     children:
       - type: ComboBox
         name: output_type
-      - type: TextBox
-        name: conf_level
-        format: number
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: CustomControl
+        name: conf_inputs
+      - type: CustomControl
+        name: decimal_inputs
   - type: CollapseBox
     label: Options
     collapsed: true
     margin: large
     children:
-      - type: CustomControl
-        name: decimal_inputs
-      - type: Label
-        label: Display
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels

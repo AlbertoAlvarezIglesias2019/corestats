@@ -55,18 +55,23 @@ children:
       - type: CheckBox
         name: norma_assess_yn
         enable: (variable)
-
+      - type: CheckBox
+        name: miss_yn
+      - type: CustomControl
+        name: decimal_inputs
   # Confidence Interval (Stacked vertically, control inline)
   - type: Label
     label: Confidence Interval
     children:
-      - type: TextBox
-        name: conf_ttest
-        format: number
-      - type: CheckBox
-        name: ev
-  - type: CustomControl
-    name: decimal_inputs
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CheckBox
+            name: ev
+          - type: CustomControl
+            name: conf_inputs
+
+            
 
   # Hypothesis Test (Stacked vertically, controls wrapped cleanly)
   - type: Label
@@ -109,73 +114,11 @@ children:
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: Missing Values
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: miss_yn
-                
-      - type: Label
-        label: Display
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels
 
-
-
-#  - type: CollapseBox
-#    label: Bootstrap
-#    collapsed: true
-#    margin: large
-#    children:
-#      - type: LayoutBox
-#        margin: large
-#        children:
-#          - type: CheckBox
-#            name: boot_yn
-#            enable: (variable)#
-#
-#      - type: Label
-#        label: Bootstrap Interval
-#        children:
-#          - type: LayoutBox
-#            margin: large
-#            children:
-#              - type: TextBox
-#                name: conf_boot
-#                format: number
-#                enable: (boot_yn)
-#              - type: CheckBox
-#                name: boot_intervalplot_yn
-#                enable: (boot_yn)#
-#
-#      - type: Label
-#        label: Bootstrap Hypothesis Test
-#        children:
-#          - type: LayoutBox
-#            margin: large
-#            children:
-#              - type: CheckBox
-#                name: testyn_boot
-#                enable: (boot_yn)
-#              - type: LayoutBox
-#                style: inline
-#                children:
-#                  - type: TextBox
-#                    name: nh_boot
-#                    format: number
-#                    enable: (testyn_boot && boot_yn)
-#                  - type: ComboBox
-#                    name: alt_boot
-#                    enable: (testyn_boot && boot_yn)
-#              - type: CheckBox
-#                name: boot_nullplot_yn
-#                enable: (boot_yn && testyn_boot)

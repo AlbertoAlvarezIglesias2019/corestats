@@ -31,23 +31,20 @@ children:
         name: plotdata_yn
       - type: CheckBox
         name: miss_yn
-  - type: CustomControl
-    name: decimal_inputs
+      - type: CustomControl
+        name: decimal_inputs
   - type: CollapseBox
     label: Options
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: Display
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels
   - type: CollapseBox
     label: Comparisons
     collapsed: true

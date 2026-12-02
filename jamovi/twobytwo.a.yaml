@@ -30,11 +30,9 @@ options:
       default: association
       
     - name: conf_level
-      title: Confidence level
       type: Number
-      min: 0
-      max: 100
-      default: 95  
+      default: 95
+      hidden: true 
       
     - name: font_size # <-- This is the name R will use
       type: Number

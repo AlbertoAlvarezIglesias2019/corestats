@@ -46,12 +46,10 @@ options:
       type: Bool
       default: false 
       
-    - name: conf_ttest
-      title: Confidence level
+    - name: conf_level
       type: Number
-      min: 0
-      max: 100
-      default: 95  
+      default: 95
+      hidden: true  
       
     - name: nh_ttest
       title: hypothesised mean
@@ -99,19 +97,10 @@ options:
       type: Bool
       default: false 
       
-    - name: conf_tolerance
-      title: Confidence level
+    - name: tol_level
       type: Number
-      min: 0
-      max: 100
-      default: 95  
-      
-    - name: poco_tolerance
-      title: Proportion Covered
-      type: Number
-      min: 0
-      max: 100
-      default: 95 
+      default: 95
+      hidden: true  
       
     - name: side_tolerance
       title: Side
