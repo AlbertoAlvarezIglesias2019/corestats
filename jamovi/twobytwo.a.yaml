@@ -52,4 +52,8 @@ options:
       default: 1
       hidden: true   
       
+    - name: nd_cat
+      type: Integer
+      default: 1
+      hidden: true  
 ...
