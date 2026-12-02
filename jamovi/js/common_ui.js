@@ -449,6 +449,109 @@ module.exports = {
     },
     
     // =========================================================================
+    // 2b_quater. DYNAMIC STEPPER (Significance Level) - Single Line Layout
+    // =========================================================================
+    sig_inputs_creating: function(ui, event) {
+        if (!ui.sig_inputs) return;
+        let $element = ui.sig_inputs.$el;
+
+        let htmlContent = `
+            <style>
+                .sig-panel { 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
+                    box-sizing: border-box; margin-bottom: 10px; 
+                }
+                .sig-main-label {
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
+                }
+                .sig-row { 
+                    display: flex; align-items: center; gap: 6px;
+                }
+                
+                /* Stepper container & buttons */
+                .sig-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
+                }
+                .sig-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
+                }
+                .sig-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .sig-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .sig-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .sig-val { 
+                    font-size: 11px; font-weight: bold; color: #333; 
+                    width: 46px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 20px;
+                }
+            </style>
+            <div class="sig-panel">
+                <span class="sig-main-label">Significance Level (&alpha;):</span>
+        `;
+
+        const controls = [
+            { name: 'sig_level', id: 'sig1', min: 0.005, max: 0.25, step: 0.005, def: 0.05, fix: 3 }
+        ];
+
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                htmlContent += `
+                    <div class="sig-row">
+                        <div class="sig-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="sig-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="sig-val">${initVal.toFixed(s.fix)}</span>
+                            <button type="button" id="${s.id}-plus" class="sig-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Bind events
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                const factor = Math.pow(10, s.fix);
+
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let rawVal = Math.round((currentVal + delta) * factor) / factor;
+                    let newVal = Math.min(s.max, Math.max(s.min, rawVal));
+                    
+                    $element.find(`#${s.id}-display`).text(newVal.toFixed(s.fix));
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
+                });
+            }
+        });
+    },
+    
+    // =========================================================================
     // 2c. DYNAMIC SLIDERS (Smooth Span)
     // =========================================================================
     smooth_container_creating: function(ui, event) {
@@ -2109,6 +2212,146 @@ module.exports = {
         ui.plotSpecs.setValue(JSON.stringify(specs));
     },
 
+
+    // =========================================================================
+    // POWER & SAMPLE SIZE INPUT PANEL (Solve-For + Parameter Fields)
+    // =========================================================================
+power_inputs_creating: function(ui, event) {
+        if (!ui.power_inputs) return;
+        let $element = ui.power_inputs.$el;
+
+        const isProp = !!ui.p2 && !ui.delta;
+        const effectKey = isProp ? 'p2' : 'delta';
+        const effectTitle = isProp ? 'Proportion 2' : 'Differences';
+        const effectPlaceholder = isProp ? 'e.g., 0.3, 0.4' : 'e.g., 0.5, 1.0';
+
+        let htmlContent = `
+            <style>
+                .pwr-panel {
+                    display: flex; flex-direction: column; gap: 8px;
+                    padding: 4px 0; font-family: inherit; width: 100%;
+                    box-sizing: border-box; margin-bottom: 8px;
+                }
+                .pwr-row {
+                    display: flex; align-items: center; gap: 10px;
+                    min-height: 26px;
+                }
+                .pwr-label {
+                    font-size: 12px; font-weight: 500; color: #333;
+                    width: 145px; flex-shrink: 0;
+                }
+                .pwr-select {
+                    font-family: inherit; font-size: 12px; color: #222 !important;
+                    background-color: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    border-radius: 4px !important; height: 26px; padding: 2px 8px !important;
+                    min-width: 150px; cursor: pointer; box-sizing: border-box;
+                }
+                .pwr-input {
+                    font-family: inherit; font-size: 12px; color: #222 !important;
+                    background-color: #ffffff !important;
+                    border: 1px solid #cbd5e1 !important;
+                    border-radius: 4px !important; height: 26px; padding: 2px 8px !important;
+                    flex: 1; min-width: 120px; max-width: 240px; box-sizing: border-box;
+                }
+                .pwr-input-short {
+                    width: 90px !important; flex: none !important;
+                }
+                .pwr-select:focus, .pwr-input:focus {
+                    outline: none !important; border-color: #185adb !important;
+                }
+                .pwr-input:disabled,
+                .pwr-input.pwr-disabled {
+                    background-color: #e5e7eb !important;
+                    color: #9ca3af !important;
+                    border-color: #d1d5db !important;
+                    cursor: not-allowed !important;
+                    font-style: italic !important;
+                }
+            </style>
+            <div class="pwr-panel">
+        `;
+
+        // 1. Solve-for selector
+        let curSolve = (ui.solvefor && ui.solvefor.value()) ? ui.solvefor.value() : 'n';
+        if (ui.solvefor) {
+            htmlContent += `
+                <div class="pwr-row">
+                    <span class="pwr-label">Solve for</span>
+                    <select id="pwr-solvefor" class="pwr-select">
+                        <option value="n" ${curSolve === 'n' ? 'selected' : ''}>Sample Sizes</option>
+                        <option value="${effectKey}" ${curSolve === effectKey ? 'selected' : ''}>${effectTitle}</option>
+                        <option value="power" ${curSolve === 'power' ? 'selected' : ''}>Power</option>
+                    </select>
+                </div>
+            `;
+        }
+
+        // 2. Parameter rows
+        const fields = [
+            { name: 'n', label: 'Sample sizes', placeholder: 'e.g., 20, 50', targetKey: 'n', short: false },
+            { name: effectKey, label: effectTitle, placeholder: effectPlaceholder, targetKey: effectKey, short: false },
+            { name: 'power', label: 'Power', placeholder: 'e.g., 0.80, 0.90', targetKey: 'power', short: false },
+            { name: 'sd', label: 'Standard deviation', placeholder: 'e.g., 1.5', targetKey: null, short: true }
+        ];
+
+        fields.forEach(f => {
+            if (ui[f.name]) {
+                let rawVal = ui[f.name].value();
+                let val = (rawVal !== null && rawVal !== undefined) ? String(rawVal) : '';
+                let safeVal = module.exports.escapeHtml(val);
+                let isSolved = (f.targetKey && curSolve === f.targetKey);
+
+                htmlContent += `
+                    <div class="pwr-row">
+                        <span class="pwr-label">${f.label}</span>
+                        <input
+                            type="text"
+                            id="pwr-${f.name}"
+                            class="pwr-input ${f.short ? 'pwr-input-short' : ''} ${isSolved ? 'pwr-disabled' : ''}"
+                            value="${safeVal}"
+                            placeholder="${isSolved ? 'Solved for' : f.placeholder}"
+                            ${isSolved ? 'disabled' : ''}
+                        />
+                    </div>
+                `;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Helper to update disabled state when Solve-For changes
+        const updateSolvedState = (solveTarget) => {
+            fields.forEach(f => {
+                if (!f.targetKey || !ui[f.name]) return;
+                let $inp = $element.find(`#pwr-${f.name}`);
+                let isSolved = (solveTarget === f.targetKey);
+                $inp.prop('disabled', isSolved);
+                $inp.toggleClass('pwr-disabled', isSolved);
+                $inp.attr('placeholder', isSolved ? 'Solved for' : f.placeholder);
+            });
+        };
+
+        // Bind dropdown -> jamovi option
+        if (ui.solvefor) {
+            $element.find('#pwr-solvefor').on('change', function() {
+                let newTarget = this.value;
+                updateSolvedState(newTarget);
+                ui.solvefor.setValue(newTarget);
+            });
+        }
+
+        // Bind text inputs -> jamovi options (identical to renderSummaryInput)
+        fields.forEach(f => {
+            if (ui[f.name]) {
+                $element.find(`#pwr-${f.name}`).on('input change', function() {
+                    ui[f.name].setValue(this.value);
+                });
+            }
+        });
+    },
+    
     // =========================================================================
     // 10. LIFECYCLE MEMORY SYNC & RESTORE
     // =========================================================================
@@ -2126,7 +2369,9 @@ module.exports = {
         if (ui.summary_p_input_container && ui.summary_p_input_container.$el) module.exports.renderSummaryPInput(ui);
         if (ui.summary_p_2g_input_container && ui.summary_p_2g_input_container.$el) module.exports.renderSummaryP2GInput(ui);
         if (ui.tableControl && ui.tableControl.$el) module.exports.renderTablePanel(ui);
-
+        if (ui.power_inputs && ui.power_inputs.$el) module.exports.power_inputs_creating(ui, event);
+        if (ui.sig_inputs && ui.sig_inputs.$el) module.exports.sig_inputs_creating(ui, event);
+        
         // Safely trigger Regression renders if their containers exist in the current UI
         if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
         if (ui.predictionControl && ui.predictionControl.$el) module.exports.renderPredictionPanel(ui, this);
