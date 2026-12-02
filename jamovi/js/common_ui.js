@@ -140,7 +140,7 @@ module.exports = {
         });
     },
 
-    // =========================================================================
+// =========================================================================
     // 2b. DYNAMIC STEPPERS (Decimals) - Single Line Layout
     // =========================================================================
     decimal_inputs_creating: function(ui, event) {
@@ -151,18 +151,18 @@ module.exports = {
         let htmlContent = `
             <style>
                 .dec-panel { 
-                    display: flex; align-items: center; gap: 12px;
-                    padding: 4px 8px; font-family: inherit; width: 100%; 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
                     box-sizing: border-box; margin-bottom: 10px; 
                 }
                 .dec-main-label {
-                    font-size: 13px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 8px;
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
                 }
                 .dec-row { 
-                    display: flex; align-items: center; gap: 8px;
+                    display: flex; align-items: center; gap: 6px;
                 }
                 .dec-label { 
-                    font-size: 13px; font-weight: normal; color: #333; flex-shrink: 0; 
+                    font-size: 12px; font-weight: normal; color: #333; flex-shrink: 0; 
                 }
                 
                 /* Stepper container & buttons */
@@ -173,7 +173,7 @@ module.exports = {
                 }
                 .dec-btn {
                     background: #f8fafc; border: none; color: #334155;
-                    font-size: 13px; font-weight: bold; width: 22px; height: 22px;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
                     display: flex; align-items: center; justify-content: center;
                     cursor: pointer; padding: 0; line-height: 1;
                     user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
@@ -188,10 +188,10 @@ module.exports = {
                     opacity: 0.4; cursor: not-allowed;
                 }
                 .dec-val { 
-                    font-size: 12px; font-weight: bold; color: #333; 
+                    font-size: 11px; font-weight: bold; color: #333; 
                     width: 20px; text-align: center; flex-shrink: 0;
                     border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
-                    line-height: 22px;
+                    line-height: 20px;
                 }
             </style>
             <div class="dec-panel">
@@ -247,6 +247,208 @@ module.exports = {
     },
 
     // =========================================================================
+    // 2b_bis. DYNAMIC STEPPER (Confidence Level) - Single Line Layout
+    // =========================================================================
+    conf_inputs_creating: function(ui, event) {
+        if (!ui.conf_inputs) return;
+        let $element = ui.conf_inputs.$el;
+
+        let htmlContent = `
+            <style>
+                .conf-panel { 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
+                    box-sizing: border-box; margin-bottom: 10px; 
+                }
+                .conf-main-label {
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
+                }
+                .conf-row { 
+                    display: flex; align-items: center; gap: 6px;
+                }
+                
+                /* Stepper container & buttons */
+                .conf-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
+                }
+                .conf-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
+                }
+                .conf-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .conf-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .conf-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .conf-val { 
+                    font-size: 11px; font-weight: bold; color: #333; 
+                    width: 42px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 20px;
+                }
+            </style>
+            <div class="conf-panel">
+                <span class="conf-main-label">Confidence level (%):</span>
+        `;
+
+        const controls = [
+            { name: 'conf_level', id: 'conf1', min: 9.5, max: 99.5, step: 0.5, def: 95, fix: 1 }
+        ];
+
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                htmlContent += `
+                    <div class="conf-row">
+                        <div class="conf-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="conf-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="conf-val">${initVal.toFixed(s.fix)}%</span>
+                            <button type="button" id="${s.id}-plus" class="conf-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Bind events
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let rawVal = Math.round((currentVal + delta) * 10) / 10;
+                    let newVal = Math.min(s.max, Math.max(s.min, rawVal));
+                    
+                    $element.find(`#${s.id}-display`).text(`${newVal.toFixed(s.fix)}%`);
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
+                });
+            }
+        });
+    },
+    
+    // =========================================================================
+    // 2b_ter. DYNAMIC STEPPER (Tolerance Level) - Single Line Layout
+    // =========================================================================
+    tol_inputs_creating: function(ui, event) {
+        if (!ui.tol_inputs) return;
+        let $element = ui.tol_inputs.$el;
+
+        let htmlContent = `
+            <style>
+                .tol-panel { 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
+                    box-sizing: border-box; margin-bottom: 10px; 
+                }
+                .tol-main-label {
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
+                }
+                .tol-row { 
+                    display: flex; align-items: center; gap: 6px;
+                }
+                
+                /* Stepper container & buttons */
+                .tol-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
+                }
+                .tol-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
+                }
+                .tol-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .tol-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .tol-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .tol-val { 
+                    font-size: 11px; font-weight: bold; color: #333; 
+                    width: 42px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 20px;
+                }
+            </style>
+            <div class="tol-panel">
+                <span class="tol-main-label">Proportion Covered (%):</span>
+        `;
+
+        const controls = [
+            { name: 'tol_level', id: 'tol1', min: 9.5, max: 99.5, step: 0.5, def: 95, fix: 1 }
+        ];
+
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                htmlContent += `
+                    <div class="tol-row">
+                        <div class="tol-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="tol-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="tol-val">${initVal.toFixed(s.fix)}%</span>
+                            <button type="button" id="${s.id}-plus" class="tol-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Bind events
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let rawVal = Math.round((currentVal + delta) * 10) / 10;
+                    let newVal = Math.min(s.max, Math.max(s.min, rawVal));
+                    
+                    $element.find(`#${s.id}-display`).text(`${newVal.toFixed(s.fix)}%`);
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
+                });
+            }
+        });
+    },
+    
+    // =========================================================================
     // 2c. DYNAMIC SLIDERS (Smooth Span)
     // =========================================================================
     smooth_container_creating: function(ui, event) {
@@ -293,9 +495,10 @@ module.exports = {
             { name: 'x_axis_text', id: 't-xaxis', label: 'X-axis Label', ph: 'Type x-axis label...' },
             { name: 'y_axis_text', id: 't-yaxis', label: 'Y-axis Label', ph: 'Type y-axis label...' },
             { name: 'legend_title', id: 't-leg', label: 'Legend Title', ph: 'Type legend title...' },
-            { name: 'panelby_text', id: 't-panel', label: 'Panel by Label', ph: 'Type panel by label...' },
-            { name: 'groupby_text', id: 't-groupby', label: 'Group by Label', ph: 'Type group by label...' },
             { name: 'outcome_text', id: 't-outcome', label: 'Outcome Label', ph: 'Type outcome/s label...' },
+            { name: 'groupby_text', id: 't-groupby', label: 'Group by Label', ph: 'Type group by label...' },
+            { name: 'colorby_text', id: 't-colorby', label: 'Color by Label', ph: 'Type color by label...' },
+            { name: 'panelby_text', id: 't-panel', label: 'Panel by Label', ph: 'Type panel by label...' },
             { name: 'margin_text', id: 't-margin', label: 'Marginals Label', ph: 'Type marginals label...' },
             { name: 'rows_text', id: 't-rows', label: 'Row Label', ph: 'Type rows label...' },
             { name: 'cols_text', id: 't-cols', label: 'Column Label', ph: 'Type columns label...' },
@@ -323,7 +526,7 @@ module.exports = {
             }
         });
     },
-
+    
     // =========================================================================
     // 4a. MATRIX / CONTINGENCY TABLE INPUT
     // =========================================================================
