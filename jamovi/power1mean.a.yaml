@@ -1,0 +1,80 @@
+---
+name: power1mean
+title: One-Sample t
+menuGroup: Core Stat
+version: '1.0.0'
+jas: '1.2'
+
+options:
+  - name: solvefor
+    title: Solve for
+    type: List
+    options:
+      - title: Sample Sizes
+        name: n
+      - title: Differences
+        name: delta
+      - title: Power
+        name: power
+    default: n
+    hidden: true
+
+  - name: n
+    title: Sample sizes
+    type: String
+    default: ""
+    hidden: true
+
+  - name: delta
+    title: Differences
+    type: String
+    default: ""
+    hidden: true
+
+  - name: power
+    title: Power 
+    type: String
+    default: ""
+    hidden: true
+
+  - name: sd
+    title: Standard deviation
+    type: String
+    default: ""
+    hidden: true
+
+  - name: sig_level
+    title: Significance level
+    type: Number
+    default: 0.05
+    hidden: true
+
+  - name: alt_ttest
+    title: Alternative hypothesis
+    type: List
+    options:
+      - title: Greater
+        name: greater
+      - title: Less
+        name: less
+      - title: Two-sided
+        name: two.sided
+    default: two.sided
+
+  - name: nd_num
+    title: Decimal places
+    type: Integer
+    default: 1
+    hidden: true
+
+  - name: font_size
+    title: Font size
+    type: Number
+    default: 20
+    hidden: true
+
+  - name: poplyn
+    title: Display power plot
+    type: Bool
+    default: false
+...
