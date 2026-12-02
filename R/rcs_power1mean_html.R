@@ -101,7 +101,7 @@ rcs_power1mean_html <- function(solvefor = "n", n = NULL, delta = NULL, sd, sig.
   alternative <- if (alt_ttest == "two.sided") "two.sided" else "one.sided"
   n_rows <- nrow(pointer)
   
-  # --- 1. COMPUTE POWER / SAMPLE SIZE / DELTA ---
+  # --- 1. COMPUTE POWER / SAMPLE SIZE / DELTA (RAW NUMERIC) ---
   temp <- lapply(seq_len(n_rows), function(i) {
     n_i     <- if (solvefor == "n") NULL else pointer$n[i]
     delta_i <- if (solvefor == "delta") NULL else pointer$delta[i]
@@ -131,9 +131,9 @@ rcs_power1mean_html <- function(solvefor = "n", n = NULL, delta = NULL, sd, sig.
         alternative = alternative,
         strict = TRUE
       )
-      actual_p <- ndformat(fittp$power, nd)
+      actual_p <- fittp$power
     } else {
-      actual_p <- NA
+      actual_p <- NA_real_
     }
     
     data.frame(
@@ -151,7 +151,8 @@ rcs_power1mean_html <- function(solvefor = "n", n = NULL, delta = NULL, sd, sig.
   
   # --- 2. FORMAT HTML DISPLAY TABLE ---
   dafra <- dframe
-  if (solvefor == "delta") dafra$Diff <- ndformat(dafra$Diff, nd)
+  if (solvefor == "n")     dafra$ActualP <- ndformat(dafra$ActualP, nd)
+  if (solvefor == "delta") dafra$Diff    <- ndformat(dafra$Diff, nd)
   if (solvefor == "power") dafra$TargetP <- ndformat(dafra$TargetP, nd)
   
   if (alt_ttest == "two.sided") {
@@ -243,7 +244,7 @@ rcs_power1mean_html <- function(solvefor = "n", n = NULL, delta = NULL, sd, sig.
     general_title = ""
   )
   
-  # --- 3. GENERATE POWER CURVE DATA ---
+  # --- 3. GENERATE POWER CURVE DATA (FULL PRECISION) ---
   diff_num <- as.numeric(dframe$Diff)
   rangemin <- if (alt_ttest == "greater") rep(0, n_rows) else -diff_num
   rangemax <- if (alt_ttest == "less") rep(0, n_rows) else diff_num
