@@ -1,0 +1,98 @@
+---
+name:  mannwhitney
+title: Mann-Whitney
+menuGroup: Core Stat
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: variable
+      title: Outcome
+      type: Variable
+      suggested: [ continuous ]
+      permitted: [ numeric ]
+
+    - name: by
+      title: Grouping variable
+      type: Variable
+      suggested: [ ordinal, nominal ]
+      permitted: [ factor ]
+      
+    - name: refl
+      title: Level of interest
+      type: Level
+      variable: (by)
+      
+      
+    - name: nd_num
+      type: Integer
+      default: 1
+      hidden: true   
+      
+    - name: miss_yn
+      title: Include Missing
+      type: Bool
+      default: false  
+      
+
+    - name: font_size # <-- This is the name R will use
+      type: Number
+      default: 20
+      hidden: true
+
+      
+    - name: testyn_test
+      title: Perform hypothesis test
+      type: Bool
+      default: false 
+      
+    - name: conf_level
+      type: Number
+      default: 95
+      hidden: true  
+      
+      
+    - name: nh_test
+      title: hypothesised mean
+      type: Number
+      default: 0  
+      
+    - name: alt_test
+      title: Alternative hypothesis
+      type: List
+      options:
+        - title: Greater
+          name:  greater
+        - title: Less
+          name:  less
+        - title: Two-sided
+          name:  two.sided
+      default: two.sided
+      
+
+
+    - name: boot_yn
+      title: Calculate bootstrap interval
+      type: Bool
+      default: false 
+      
+
+    - name: boot_nullplot_yn
+      title: Plot bootstrap null distribution
+      type: Bool
+      default: false 
+      
+      
+    - name: boot_intervalplot_yn
+      title: Visualise bootstrap interval
+      type: Bool
+      default: false
+      
+    - name: miss_text
+      title: Missing Values Label
+      type: String
+      hidden: true
+...
