@@ -59,8 +59,10 @@ children:
         name: plotdata_yn
       - type: CheckBox
         name: addfisher_yn
-  - type: CustomControl
-    name: decimal_inputs
+      - type: CheckBox
+        name: miss_yn
+      - type: CustomControl
+        name: decimal_inputs
 
 
   - type: CollapseBox
@@ -68,24 +70,13 @@ children:
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: Missing Values
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: miss_yn
-      - type: Label
-        label: Display
-        children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CustomControl
-                name: size_inputs
-              - type: CustomControl
-                name: plotLabels
+          - type: CustomControl
+            name: size_inputs
+          - type: CustomControl
+            name: plotLabels
 
 
 

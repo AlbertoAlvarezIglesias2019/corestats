@@ -21,6 +21,7 @@ children:
             name: group_by
             maxItemCount: 1
             isTarget: true
+
   - type: Label
     label: Summaries numerical
     children:
@@ -34,35 +35,34 @@ children:
     children:
       - type: ComboBox
         name: suca
-  - type: CustomControl
-    name: decimal_inputs
+      - type: CustomControl
+        name: decimal_inputs
+  - type: Label
+    label: General
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CheckBox
+            name: addp
+          - type: CheckBox
+            name: addt
+          - type: CheckBox
+            name: addn
+          - type: CheckBox
+            name: miss_yn
+            
+            
   - type: CollapseBox
     label: Options
     collapsed: true
     margin: large
     children:
-      - type: Label
-        label: General
+      - type: LayoutBox
+        style: inline
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: addp
-              - type: CheckBox
-                name: addt
-              - type: CheckBox
-                name: addn
-              - type: CheckBox
-                name: miss_yn
-      - type: Label
-        label: Size
-        children:
-          - type: LayoutBox
-            style: inline
-            children:
-              - type: CustomControl
-                name: size_inputs
+          - type: CustomControl
+            name: size_inputs
   - type: CollapseBox
     label: Labels and Titles
     collapsed: true
