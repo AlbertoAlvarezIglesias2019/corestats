@@ -12,20 +12,6 @@ description: >-
   More about what it does (maybe more than one line) Use four spaces when
   indenting paragraphs within the Description.
 analyses:
-  - title: Scatterplot
-    name: scatterplot
-    ns: corestats
-    category: analyses
-    menuGroup: Core Graph
-    menuSubgroup: Graphs
-    menuTitle: Scatterplot
-  - title: Boxplot
-    name: boxplot
-    ns: corestats
-    category: analyses
-    menuGroup: Core Graph
-    menuSubgroup: Graphs
-    menuTitle: Boxplot
   - title: Pie Chart
     name: piechart
     ns: corestats
@@ -33,6 +19,48 @@ analyses:
     menuGroup: Core Graph
     menuSubgroup: Graphs
     menuTitle: Pie Chart
+  - title: Bar Chart
+    name: barchart
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Bar Chart
+  - title: Dot Plot
+    name: dotplot
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Dot Plot
+  - title: Boxplot
+    name: boxplot
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Boxplot
+  - title: Histogram
+    name: histogram
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Histogram
+  - title: Density Plot
+    name: densityplot
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Density Plot
+  - title: Scatterplot
+    name: scatterplot
+    ns: corestats
+    category: analyses
+    menuGroup: Core Graph
+    menuSubgroup: Graphs
+    menuTitle: Scatterplot
   - title: Basic Statistics
     name: basicstatistics
     ns: corestats
@@ -102,6 +130,41 @@ analyses:
     category: analyses
     menuGroup: Core Modelling
     menuTitle: Linear regression
+  - title: 2x2 Tables
+    name: twobytwo
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Analysis
+    menuTitle: 2x2 Tables
+  - title: One-Sample Sign
+    name: onesign
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Non-Parametrics
+    menuTitle: One-Sample Sign
+  - title: Mann-Whitney
+    name: mannwhitney
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Non-Parametrics
+    menuTitle: Mann-Whitney
+  - title: Kruskal Wallis
+    name: kruskalwallis
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Non-Parametrics
+    menuTitle: Kruskal Wallis
+  - title: One-Sample t
+    name: power1mean
+    ns: corestats
+    category: analyses
+    menuGroup: Core Stat
+    menuSubgroup: Power and Sample Size
+    menuTitle: One-Sample t
 usesNative: true
 minApp: 1.0.8
 
