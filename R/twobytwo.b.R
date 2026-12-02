@@ -80,6 +80,7 @@ twobytwoClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             outcome_title = out_title,
             conf_level = as.numeric(self$options$conf_level)/100,
             nd_num = self$options$nd_num,
+            nd_cat = self$options$nd_cat,
             font_size = self$options$font_size,
             
             # Pass your remaining jamovi options here (e.g., conf_level = self$options$conf_level, etc.)
