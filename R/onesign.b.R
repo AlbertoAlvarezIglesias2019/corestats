@@ -34,7 +34,7 @@ onesignClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ###################################
         call_ttest <- rcs_onesign_test(data = dasu,
                                         variable = var_name,
-                                        conf_test = as.numeric(self$options$conf_test)/100,
+                                        conf_test = as.numeric(self$options$conf_level)/100,
                                         nh_test = as.numeric(self$options$nh_test),
                                         alt_test = self$options$alt_test,
                                         nd_num = as.numeric(self$options$nd_num),
@@ -55,7 +55,7 @@ onesignClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (self$options$boot_yn) {
           call_boot <- rcs_onesign_boot(data = dasu,
                                         variable = var_name,
-                                        conf_boot = as.numeric(self$options$conf_test)/100,
+                                        conf_boot = as.numeric(self$options$conf_level)/100,
                                         nh_boot = as.numeric(self$options$nh_test),
                                         alt_boot = self$options$alt_test,
                                         nd_num = as.numeric(self$options$nd_num),

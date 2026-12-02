@@ -54,7 +54,7 @@ onemeanClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           ###################################
           call_ttest <- rcs_onemean_ttest(data = dasu,
                                           variable = var_name,
-                                          conf_ttest = as.numeric(self$options$conf_ttest)/100,
+                                          conf_ttest = as.numeric(self$options$conf_level)/100,
                                           nh_ttest = as.numeric(self$options$nh_ttest),
                                           alt_ttest = self$options$alt_ttest,
                                           nd_num = as.numeric(self$options$nd_num),
@@ -77,8 +77,8 @@ onemeanClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             call_toler <- rcs_onemean_tolerance(data = dasu,
                                                 variable = var_name,
-                                                conf_tolerance = as.numeric(self$options$conf_tolerance)/100,
-                                                poco_tolerance = as.numeric(self$options$poco_tolerance)/100,
+                                                conf_tolerance = as.numeric(self$options$conf_level)/100,
+                                                poco_tolerance = as.numeric(self$options$tol_level)/100,
                                                 side_tolerance = self$options$side_tolerance,
                                                 plotype_tolerance = self$options$plotype_tolerance ,
                                                 nd_num = as.numeric(self$options$nd_num),
@@ -118,7 +118,7 @@ onemeanClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           if (!self$options$input_mode == "use_matrix" && self$options$boot_yn) {
             call_boot <- rcs_onemean_boot(data = dasu,
                                           variable = var_name,
-                                          conf_boot = as.numeric(self$options$conf_ttest)/100,
+                                          conf_boot = as.numeric(self$options$conf_level)/100,
                                           nh_boot = as.numeric(self$options$nh_ttest),
                                           alt_boot = self$options$alt_ttest,
                                           nd_num = as.numeric(self$options$nd_num),

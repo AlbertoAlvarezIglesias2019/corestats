@@ -83,7 +83,7 @@ onepropClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ###################################
         call_ttest <- rcs_oneprop_normal(data = dasu,
                                         variable = var_name,
-                                        conf_normal = as.numeric(self$options$conf_normal)/100,
+                                        conf_normal = as.numeric(self$options$conf_level)/100,
                                         nh_normal = as.numeric(self$options$nh_normal),
                                         alt_normal = self$options$alt_normal,
                                         nd_num = as.numeric(self$options$nd_num),
@@ -105,7 +105,7 @@ onepropClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!self$options$input_mode == "use_matrix" && self$options$boot_yn) {
           call_boot <- rcs_oneprop_boot(data = dasu,
                                         variable = var_name,
-                                        conf_boot = as.numeric(self$options$conf_normal)/100,
+                                        conf_boot = as.numeric(self$options$conf_level)/100,
                                         nh_boot = as.numeric(self$options$nh_normal),
                                         alt_boot = self$options$alt_normal,
                                         nd_num = as.numeric(self$options$nd_num),

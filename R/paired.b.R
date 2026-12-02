@@ -40,7 +40,7 @@ pairedClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         mt <- ifelse(is.null(self$options$miss_text) || self$options$miss_text=="", "Mis",self$options$miss_text )
         call_ttest <- rcs_paired_ttest(var1,
                                        var2, 
-                                       conf_ttest = as.numeric(self$options$conf_ttest)/100,
+                                       conf_ttest = as.numeric(self$options$conf_level)/100,
                                        nh_ttest = as.numeric(self$options$nh_ttest),
                                        alt_ttest = self$options$alt_ttest,
                                        nd_num = self$options$nd_num,
@@ -64,7 +64,7 @@ pairedClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           
           call_boot <- rcs_paired_boot(var1,
                                        var2,
-                                       conf_boot = as.numeric(self$options$conf_ttest)/100,
+                                       conf_boot = as.numeric(self$options$conf_level)/100,
                                        alt_boot = self$options$alt_ttest,
                                        nd_num = self$options$nd_num,
                                        font_size = self$options$font_size,
