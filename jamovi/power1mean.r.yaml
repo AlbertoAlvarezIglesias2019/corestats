@@ -6,7 +6,7 @@ jrs:   '1.1'
 items:
     - name: ghostplot
       type: Image
-      width: 750
+      width: 900
       height: 1
       renderFun: .ghostplot
 
@@ -16,8 +16,8 @@ items:
     - name: power_plot
       title: Power curve
       type: Image
-      width: 750
-      height: 500
+      width: 850
+      height: 600
       renderFun: .power_plot
       visible: (poplyn)
 
