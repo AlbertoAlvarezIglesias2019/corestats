@@ -8,7 +8,7 @@
 #' @param data A `data.frame`, `tibble`, or `data.table` containing the variables.
 #' @param modelFormula A formula object or character string specifying the model
 #'   (e.g., `"Sepal.Length ~ Sepal.Width * Species"` or `Sepal.Length ~ Sepal.Width * Species`).
-#' @param nd_num An integer specifying the number of decimal places for Beta, SE, 95% CI, S, and equation coefficients.
+#' @param nd_betas An integer specifying the number of decimal places for Beta, SE, 95% CI, S, and equation coefficients.
 #' @param font_size An integer specifying the font size for the output tables.
 #' @param miss_yn A logical value (`FALSE` by default) to include missing count in the model fit table.
 #' @param miss_text A character string label for missing observations (default `"Mis"`).
@@ -30,7 +30,7 @@
 #' reg_res <- rcs_regression_output(
 #'   data = iris,
 #'   modelFormula = Sepal.Length ~ Sepal.Width * Species,
-#'   nd_num = 3,
+#'   nd_betas = 3,
 #'   font_size = 14,
 #'   ss_type = "III"
 #' )
@@ -48,14 +48,14 @@
 #' reg_3way <- rcs_regression_output(
 #'   data = mtcars_dt,
 #'   modelFormula = mpg ~ wt * cyl * am,
-#'   nd_num = 2,
+#'   nd_betas = 2,
 #'   font_size = 14
 #' )
 #'
 #' reg_3way$table_infe
 #'
 #' @export
-rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14,
+rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 14,
                                   miss_yn = FALSE, miss_text = "Mis",
                                   show_intercept = FALSE, ss_type = c("III", "I")) {
   
@@ -187,9 +187,9 @@ rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14
       pval_str <- if (!is.null(p_override)) p_override else pvformat(coefs[cname, "Pr(>|t|)"])
       data.table::data.table(
         Characteristic = label,
-        Beta   = ndformat(coefs[cname, "Estimate"], nd_num),
-        SE     = ndformat(coefs[cname, "Std. Error"], nd_num),
-        CI     = paste0(ndformat(ci[cname, 1], nd_num), ", ", ndformat(ci[cname, 2], nd_num)),
+        Beta   = ndformat(coefs[cname, "Estimate"], nd_betas),
+        SE     = ndformat(coefs[cname, "Std. Error"], nd_betas),
+        CI     = paste0(ndformat(ci[cname, 1], nd_betas), ", ", ndformat(ci[cname, 2], nd_betas)),
         t_stat = ndformat(coefs[cname, "t value"], 2),
         Pval   = pval_str,
         is_header = is_header
@@ -423,7 +423,7 @@ rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14
     fit_dt <- data.table::data.table(
       N       = as.character(n_used),
       Miss    = as.character(n_miss),
-      S       = ndformat(summ$sigma, nd_num),
+      S       = ndformat(summ$sigma, nd_betas),
       R2      = ndformat(summ$r.squared, 3),
       Adj_R2  = ndformat(summ$adj.r.squared, 3),
       AIC     = ndformat(stats::AIC(fit), 1),
@@ -434,7 +434,7 @@ rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14
   } else {
     fit_dt <- data.table::data.table(
       N       = as.character(n_used),
-      S       = ndformat(summ$sigma, nd_num),
+      S       = ndformat(summ$sigma, nd_betas),
       R2      = ndformat(summ$r.squared, 3),
       Adj_R2  = ndformat(summ$adj.r.squared, 3),
       AIC     = ndformat(stats::AIC(fit), 1),
@@ -517,7 +517,7 @@ rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14
     
     has_intercept <- attr(stats::terms(fit), "intercept") == 1
     if (has_intercept) {
-      eq_parts <- c(eq_parts, ndformat(b0, nd_num))
+      eq_parts <- c(eq_parts, ndformat(b0, nd_betas))
     }
     
     # Compute exact slope for each continuous term under this factor combination
@@ -559,11 +559,11 @@ rcs_regression_output <- function(data, modelFormula, nd_num = 1, font_size = 14
           if (slope_val < 0) " - " else " + "
         }
         term_display <- gsub("`", "", gsub(":", "*", ct, fixed = TRUE), fixed = TRUE)
-        eq_parts <- c(eq_parts, paste0(sign_str, ndformat(abs(slope_val), nd_num), " ", term_display))
+        eq_parts <- c(eq_parts, paste0(sign_str, ndformat(abs(slope_val), nd_betas), " ", term_display))
       }
     }
     
-    rhs_str <- if (length(eq_parts) > 0) paste(eq_parts, collapse = "") else ndformat(0, nd_num)
+    rhs_str <- if (length(eq_parts) > 0) paste(eq_parts, collapse = "") else ndformat(0, nd_betas)
     
     row_dt <- data.table::data.table(
       Outcome = outcome_var,
