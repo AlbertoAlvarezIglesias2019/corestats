@@ -49,6 +49,21 @@ children:
             name: method
           - type: CheckBox
             name: miss_yn
+          - type: CustomControl
+            name: decimal_inputs
+
+
+  - type: CollapseBox
+    label: Other Options
+    collapsed: true
+    margin: large
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CustomControl
+            name: size_inputs
+            
   - type: CollapseBox
     label: Model Builder
     collapsed: true
