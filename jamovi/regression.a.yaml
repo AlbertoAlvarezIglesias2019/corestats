@@ -139,4 +139,20 @@ options:
       title: Generate prediction plot
       type: Bool
       default: false 
+      
+    - name: nd_num
+      type: Integer
+      default: 1
+      hidden: true
+
+    - name: nd_betas
+      type: Integer
+      default: 1
+      hidden: true
+      
+    - name: font_size
+      title: Font size
+      type: Number
+      default: 20
+      hidden: true
 ...
