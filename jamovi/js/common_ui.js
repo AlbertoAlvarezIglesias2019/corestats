@@ -140,7 +140,7 @@ module.exports = {
         });
     },
 
-// =========================================================================
+    // =========================================================================
     // 2b. DYNAMIC STEPPERS (Decimals) - Single Line Layout
     // =========================================================================
     decimal_inputs_creating: function(ui, event) {
@@ -151,7 +151,7 @@ module.exports = {
         let htmlContent = `
             <style>
                 .dec-panel { 
-                    display: flex; align-items: center; gap: 10px;
+                    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
                     padding: 4px 0; font-family: inherit; width: 100%; 
                     box-sizing: border-box; margin-bottom: 10px; 
                 }
@@ -159,7 +159,7 @@ module.exports = {
                     font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
                 }
                 .dec-row { 
-                    display: flex; align-items: center; gap: 6px;
+                    display: flex; align-items: center; gap: 5px;
                 }
                 .dec-label { 
                     font-size: 12px; font-weight: normal; color: #333; flex-shrink: 0; 
@@ -199,8 +199,10 @@ module.exports = {
         `;
 
         const controls = [
-            { name: 'nd_num', id: 'dec1', label: 'Numerical', min: 0, max: 5, step: 1, def: 1, fix: 0 },
-            { name: 'nd_cat', id: 'dec2', label: 'Categorical', min: 0, max: 5, step: 1, def: 1, fix: 0 }
+            { name: 'nd_num',      id: 'dec1', label: 'Numerical',   min: 0, max: 5, step: 1, def: 1, fix: 0 },
+            { name: 'nd_cat',      id: 'dec2', label: 'Categorical', min: 0, max: 5, step: 1, def: 1, fix: 0 },
+            { name: 'nd_betas',    id: 'dec3', label: 'β',       min: 0, max: 5, step: 1, def: 2, fix: 0 },
+            { name: 'nd_expbetas', id: 'dec4', label: 'exp(β)', min: 0, max: 5, step: 1, def: 2, fix: 0 }
         ];
 
         controls.forEach(s => {
@@ -2214,18 +2216,10 @@ module.exports = {
 
 
     // =========================================================================
-    // POWER & SAMPLE SIZE INPUT PANEL (Solve-For + Parameter Fields)
+    // SHARED STYLES & RENDERER FOR POWER & SAMPLE SIZE PANELS
     // =========================================================================
-power_inputs_creating: function(ui, event) {
-        if (!ui.power_inputs) return;
-        let $element = ui.power_inputs.$el;
-
-        const isProp = !!ui.p2 && !ui.delta;
-        const effectKey = isProp ? 'p2' : 'delta';
-        const effectTitle = isProp ? 'Proportion 2' : 'Differences';
-        const effectPlaceholder = isProp ? 'e.g., 0.3, 0.4' : 'e.g., 0.5, 1.0';
-
-        let htmlContent = `
+    getSharedPowerStyles: function(labelWidth = '145px') {
+        return `
             <style>
                 .pwr-panel {
                     display: flex; flex-direction: column; gap: 8px;
@@ -2238,14 +2232,14 @@ power_inputs_creating: function(ui, event) {
                 }
                 .pwr-label {
                     font-size: 12px; font-weight: 500; color: #333;
-                    width: 145px; flex-shrink: 0;
+                    width: ${labelWidth}; flex-shrink: 0;
                 }
                 .pwr-select {
                     font-family: inherit; font-size: 12px; color: #222 !important;
                     background-color: #ffffff !important;
                     border: 1px solid #cbd5e1 !important;
                     border-radius: 4px !important; height: 26px; padding: 2px 8px !important;
-                    min-width: 150px; cursor: pointer; box-sizing: border-box;
+                    min-width: 165px; cursor: pointer; box-sizing: border-box;
                 }
                 .pwr-input {
                     font-family: inherit; font-size: 12px; color: #222 !important;
@@ -2269,8 +2263,11 @@ power_inputs_creating: function(ui, event) {
                     font-style: italic !important;
                 }
             </style>
-            <div class="pwr-panel">
         `;
+    },
+
+    renderPowerPanel: function(ui, $element, config) {
+        let htmlContent = module.exports.getSharedPowerStyles(config.labelWidth) + `<div class="pwr-panel">`;
 
         // 1. Solve-for selector
         let curSolve = (ui.solvefor && ui.solvefor.value()) ? ui.solvefor.value() : 'n';
@@ -2280,7 +2277,7 @@ power_inputs_creating: function(ui, event) {
                     <span class="pwr-label">Solve for</span>
                     <select id="pwr-solvefor" class="pwr-select">
                         <option value="n" ${curSolve === 'n' ? 'selected' : ''}>Sample Sizes</option>
-                        <option value="${effectKey}" ${curSolve === effectKey ? 'selected' : ''}>${effectTitle}</option>
+                        <option value="${config.effectKey}" ${curSolve === config.effectKey ? 'selected' : ''}>${config.effectSelectTitle}</option>
                         <option value="power" ${curSolve === 'power' ? 'selected' : ''}>Power</option>
                     </select>
                 </div>
@@ -2288,14 +2285,7 @@ power_inputs_creating: function(ui, event) {
         }
 
         // 2. Parameter rows
-        const fields = [
-            { name: 'n', label: 'Sample sizes', placeholder: 'e.g., 20, 50', targetKey: 'n', short: false },
-            { name: effectKey, label: effectTitle, placeholder: effectPlaceholder, targetKey: effectKey, short: false },
-            { name: 'power', label: 'Power', placeholder: 'e.g., 0.80, 0.90', targetKey: 'power', short: false },
-            { name: 'sd', label: 'Standard deviation', placeholder: 'e.g., 1.5', targetKey: null, short: true }
-        ];
-
-        fields.forEach(f => {
+        config.fields.forEach(f => {
             if (ui[f.name]) {
                 let rawVal = ui[f.name].value();
                 let val = (rawVal !== null && rawVal !== undefined) ? String(rawVal) : '';
@@ -2323,7 +2313,7 @@ power_inputs_creating: function(ui, event) {
 
         // Helper to update disabled state when Solve-For changes
         const updateSolvedState = (solveTarget) => {
-            fields.forEach(f => {
+            config.fields.forEach(f => {
                 if (!f.targetKey || !ui[f.name]) return;
                 let $inp = $element.find(`#pwr-${f.name}`);
                 let isSolved = (solveTarget === f.targetKey);
@@ -2342,13 +2332,67 @@ power_inputs_creating: function(ui, event) {
             });
         }
 
-        // Bind text inputs -> jamovi options (identical to renderSummaryInput)
-        fields.forEach(f => {
+        // Bind text inputs -> jamovi options
+        config.fields.forEach(f => {
             if (ui[f.name]) {
                 $element.find(`#pwr-${f.name}`).on('input change', function() {
                     ui[f.name].setValue(this.value);
                 });
             }
+        });
+    },
+
+    // =========================================================================
+    // POWER & SAMPLE SIZE INPUT PANEL - MEANS (1-Sample & 2-Sample t)
+    // =========================================================================
+    power_inputs_creating: function(ui, event) {
+        if (!ui.power_inputs) return;
+        module.exports.renderPowerPanel(ui, ui.power_inputs.$el, {
+            labelWidth: '145px',
+            effectKey: 'delta',
+            effectSelectTitle: 'Differences',
+            fields: [
+                { name: 'n',     label: 'Sample sizes',       placeholder: 'e.g., 20, 50',     targetKey: 'n',     short: false },
+                { name: 'delta', label: 'Differences',        placeholder: 'e.g., 0.5, 1.0',   targetKey: 'delta', short: false },
+                { name: 'power', label: 'Power',              placeholder: 'e.g., 0.80, 0.90', targetKey: 'power', short: false },
+                { name: 'sd',    label: 'Standard deviation', placeholder: 'e.g., 1.5',        targetKey: null,    short: true  }
+            ]
+        });
+    },
+
+    // =========================================================================
+    // POWER & SAMPLE SIZE INPUT PANEL - ONE PROPORTION
+    // =========================================================================
+    power1p_inputs_creating: function(ui, event) {
+        if (!ui.power1p_inputs) return;
+        module.exports.renderPowerPanel(ui, ui.power1p_inputs.$el, {
+            labelWidth: '165px',
+            effectKey: 'p2',
+            effectSelectTitle: 'Alternative Proportion (pₐ)',
+            fields: [
+                { name: 'n',     label: 'Sample sizes',                 placeholder: 'e.g., 50, 100',  targetKey: 'n',     short: false },
+                { name: 'p2',    label: 'Alternative proportion (pₐ)', placeholder: 'e.g., 0.3, 0.4', targetKey: 'p2',    short: false },
+                { name: 'power', label: 'Power',                        placeholder: 'e.g., 0.80, 0.90', targetKey: 'power', short: false },
+                { name: 'p1',    label: 'Null proportion (p₀)',         placeholder: 'e.g., 0.2',      targetKey: null,    short: true  }
+            ]
+        });
+    },
+
+    // =========================================================================
+    // POWER & SAMPLE SIZE INPUT PANEL - TWO PROPORTIONS
+    // =========================================================================
+    power2p_inputs_creating: function(ui, event) {
+        if (!ui.power2p_inputs) return;
+        module.exports.renderPowerPanel(ui, ui.power2p_inputs.$el, {
+            labelWidth: '175px',
+            effectKey: 'p2',
+            effectSelectTitle: 'Comparison Proportions (p2)',
+            fields: [
+                { name: 'n',     label: 'Sample sizes',                 placeholder: 'e.g., 50, 100',  targetKey: 'n',     short: false },
+                { name: 'p2',    label: 'Comparison proportions (p2)',  placeholder: 'e.g., 0.3, 0.4', targetKey: 'p2',    short: false },
+                { name: 'power', label: 'Power',                        placeholder: 'e.g., 0.80, 0.90', targetKey: 'power', short: false },
+                { name: 'p1',    label: 'Control proportion (p1)',      placeholder: 'e.g., 0.2',      targetKey: null,    short: true  }
+            ]
         });
     },
     
@@ -2369,8 +2413,10 @@ power_inputs_creating: function(ui, event) {
         if (ui.summary_p_input_container && ui.summary_p_input_container.$el) module.exports.renderSummaryPInput(ui);
         if (ui.summary_p_2g_input_container && ui.summary_p_2g_input_container.$el) module.exports.renderSummaryP2GInput(ui);
         if (ui.tableControl && ui.tableControl.$el) module.exports.renderTablePanel(ui);
-        if (ui.power_inputs && ui.power_inputs.$el) module.exports.power_inputs_creating(ui, event);
         if (ui.sig_inputs && ui.sig_inputs.$el) module.exports.sig_inputs_creating(ui, event);
+        if (ui.power_inputs && ui.power_inputs.$el) module.exports.power_inputs_creating(ui, event);
+        if (ui.power1p_inputs && ui.power1p_inputs.$el) module.exports.power1p_inputs_creating(ui, event);
+        if (ui.power2p_inputs && ui.power2p_inputs.$el) module.exports.power2p_inputs_creating(ui, event);
         
         // Safely trigger Regression renders if their containers exist in the current UI
         if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
