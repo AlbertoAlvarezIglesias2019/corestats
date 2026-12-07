@@ -1,0 +1,31 @@
+---
+name:  power2p
+title: Two Proportions
+jrs:   '1.1'
+
+items:
+    - name: ghostplot
+      type: Image
+      width: 900
+      height: 1
+      renderFun: .ghostplot
+
+    - name: warning_message_1
+      title: ''
+      type: Html
+      visible: false
+      
+    - name: tablestyle_html
+      title: Power Analysis Table
+      type: Html
+      visible: false
+      
+    - name: power_plot
+      title: Power curve
+      type: Image
+      width: 850
+      height: 600
+      renderFun: .power_plot
+      visible: (poplyn)
+
+...

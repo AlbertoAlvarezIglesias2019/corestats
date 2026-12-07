@@ -1,0 +1,80 @@
+---
+name:  power2p
+title: Two Proportions
+menuGroup: Core Stat
+version: '1.0.0'
+jas: '1.2'
+
+options:
+  - name: solvefor
+    title: Solve for
+    type: List
+    options:
+      - title: Sample Sizes
+        name:  n
+      - title: Alternative proportion
+        name:  p2
+      - title: Power
+        name:  power
+    default: n
+    hidden: true
+
+  - name: n
+    title: Sample sizes
+    type: String
+    default: ""
+    hidden: true
+
+  - name: p2
+    title: Alternative proportion
+    type: String
+    default: ""
+    hidden: true
+    
+  - name: power
+    title: Power
+    type: String      
+    default: ""
+    hidden: true
+    
+  - name: p1
+    title: Null Proportion
+    type: String  
+    default: ""
+    hidden: true
+      
+  - name: sig_level
+    title: Significance level
+    type: Number
+    default: 0.05
+    hidden: true
+
+  - name: alt_test
+    title: Alternative hypothesis
+    type: List
+    options:
+      - title: Greater
+        name: greater
+      - title: Less
+        name: less
+      - title: Two-sided
+        name: two.sided
+    default: two.sided
+
+  - name: nd_num
+    title: Decimal places
+    type: Integer
+    default: 1
+    hidden: true
+
+  - name: font_size
+    title: Font size
+    type: Number
+    default: 20
+    hidden: true
+
+  - name: poplyn
+    title: Display power plot
+    type: Bool
+    default: false     
+...

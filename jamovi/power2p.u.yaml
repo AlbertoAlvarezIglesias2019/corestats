@@ -1,0 +1,48 @@
+title: Two Proportions
+name: power2p
+jus: '3.0'
+stage: 0
+compilerMode: tame
+children:
+  - type: CustomControl
+    name: power2p_inputs
+    
+  - type: CollapseBox
+    label: Additional Inputs
+    collapsed: true
+    margin: large
+    children:
+    
+      - type: Label
+        label: Test Parameters
+        children:
+          - type: LayoutBox
+            margin: large
+            children:
+              - type: CustomControl
+                name: sig_inputs
+              - type: ComboBox
+                name: alt_test
+    
+      - type: Label
+        label: Output
+        children:
+          - type: LayoutBox
+            margin: large
+            children:
+              - type: CustomControl
+                name: decimal_inputs
+              - type: CheckBox
+                name: poplyn
+
+            
+  - type: CollapseBox
+    label: Options
+    collapsed: true
+    margin: large
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CustomControl
+            name: size_inputs
