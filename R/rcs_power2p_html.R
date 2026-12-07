@@ -16,7 +16,7 @@
 #' @param p2 A numeric vector of expected proportion(s) in group 2. Ignored if \code{solvefor = "p2"}.
 #' @param sig.level A single numeric value for the significance level (\eqn{\alpha}). Default is \code{0.05}.
 #' @param power A numeric vector of desired statistical power values. Ignored if \code{solvefor = "power"}.
-#' @param alt_ttest A character string specifying the alternative hypothesis. Must be one of
+#' @param alt_test A character string specifying the alternative hypothesis. Must be one of
 #'   \code{"two.sided"} (default), \code{"less"}, or \code{"greater"}.
 #' @param font_size Numeric value specifying the font size (in pixels) for the HTML table. Default is \code{18}.
 #' @param nd Integer specifying the number of decimal places passed to \code{ndformat}. Default is \code{1}.
@@ -53,7 +53,7 @@
 #'   p2 = c(0.4, 0.5),
 #'   sig.level = 0.05,
 #'   power = c(0.80, 0.90),
-#'   alt_ttest = "less",
+#'   alt_test = "less",
 #'   nd = 3
 #' )
 #' results_n$table_out
@@ -65,7 +65,7 @@
 #'   p1 = 0.2,
 #'   sig.level = 0.05,
 #'   power = 0.80,
-#'   alt_ttest = "greater",
+#'   alt_test = "greater",
 #'   nd = 3
 #' )
 #' results_p2$table_out
@@ -77,7 +77,7 @@
 #'   p1 = 0.2,
 #'   p2 = c(0.3, 0.4),
 #'   sig.level = 0.05,
-#'   alt_ttest = "greater",
+#'   alt_test = "greater",
 #'   nd = 3
 #' )
 #' results_power$table_out
@@ -90,9 +90,9 @@
 #' @importFrom kableExtra kable_styling column_spec row_spec footnote
 #' @export
 rcs_power2p_html <- function(solvefor = "n", n = NULL, p1, p2 = NULL, sig.level = 0.05,
-                             power = NULL, alt_ttest = "two.sided", font_size = 18, nd = 1) {
+                             power = NULL, alt_test = "two.sided", font_size = 18, nd = 1) {
   solvefor  <- match.arg(solvefor, c("n", "p2", "power"))
-  alt_ttest <- match.arg(alt_ttest, c("two.sided", "less", "greater"))
+  alt_test <- match.arg(alt_test, c("two.sided", "less", "greater"))
   
   pointer <- switch(
     solvefor,
@@ -101,7 +101,7 @@ rcs_power2p_html <- function(solvefor = "n", n = NULL, p1, p2 = NULL, sig.level 
     power = expand.grid(n = n, p2 = p2, KEEP.OUT.ATTRS = FALSE)
   )
   
-  alternative <- if (alt_ttest == "two.sided") "two.sided" else "one.sided"
+  alternative <- if (alt_test == "two.sided") "two.sided" else "one.sided"
   n_rows <- nrow(pointer)
   
   # --- 1. COMPUTE POWER / SAMPLE SIZE / P2 ---
@@ -169,7 +169,7 @@ rcs_power2p_html <- function(solvefor = "n", n = NULL, p1, p2 = NULL, sig.level 
   )
   
   fn2 <- switch(
-    alt_ttest,
+    alt_test,
     greater   = "Testing p<sub>1</sub> = p<sub>2</sub> (versus p<sub>1</sub> &gt; p<sub>2</sub>)",
     less      = "Testing p<sub>1</sub> = p<sub>2</sub> (versus p<sub>1</sub> &lt; p<sub>2</sub>)",
     two.sided = "Testing p<sub>1</sub> = p<sub>2</sub> (versus p<sub>1</sub> &ne; p<sub>2</sub>)"
@@ -238,21 +238,21 @@ rcs_power2p_html <- function(solvefor = "n", n = NULL, p1, p2 = NULL, sig.level 
   diff_num <- abs(p2_num - p1_num)
   
   rangemin <- switch(
-    alt_ttest,
+    alt_test,
     greater   = p1_num,
     less      = p2_num,
     two.sided = p1_num - diff_num
   )
   rangemax <- switch(
-    alt_ttest,
+    alt_test,
     greater   = p2_num,
     less      = p1_num,
     two.sided = p1_num + diff_num
   )
   extra <- (rangemax - rangemin) / 10
   
-  if (alt_ttest %in% c("less", "two.sided")) rangemin <- pmax(0, rangemin - extra)
-  if (alt_ttest %in% c("greater", "two.sided")) rangemax <- pmin(1, rangemax + extra)
+  if (alt_test %in% c("less", "two.sided")) rangemin <- pmax(0, rangemin - extra)
+  if (alt_test %in% c("greater", "two.sided")) rangemax <- pmin(1, rangemax + extra)
   
   curve_list <- lapply(seq_len(n_rows), function(i) {
     prop_range <- seq(rangemin[i], rangemax[i], length.out = 300L)
@@ -277,7 +277,7 @@ rcs_power2p_html <- function(solvefor = "n", n = NULL, p1, p2 = NULL, sig.level 
       TargetP = dframe$TargetP[i],
       X = prop_range,
       Y = power_values,
-      alt_ttest = alt_ttest,
+      alt_test = alt_test,
       alpha = sig.level,
       ActualP = tp,
       stringsAsFactors = FALSE
