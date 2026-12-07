@@ -67,8 +67,8 @@ regressionClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         call_test <- rcs_regression_output(
           data = data,
           modelFormula = modelFormula,
-          nd_num = 3, 
-          font_size = 20,
+          nd_betas = as.integer(self$options$nd_betas), 
+          font_size = as.integer(self$options$font_size),
           miss_yn = self$options$miss_yn,
           miss_text = "Mis",
           show_intercept = self$options$intercept_yn,
@@ -123,8 +123,8 @@ regressionClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             data          = data,
             modelFormula  = modelFormula,
             predSpecs     = predSpecs,
-            #nd_num        = 1,
-            #font_size     = 14,
+            nd_num        = as.integer(self$options$nd_num),
+            font_size     = as.integer(self$options$font_size),
             interval_type = self$options$interval_type)
           
           call_pred <- do.call(corestats::rcs_regression_prediction,args)
