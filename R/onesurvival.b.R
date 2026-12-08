@@ -1,0 +1,200 @@
+# This file is a generated template, your changes will not be overwritten
+
+onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
+  "onesurvivalClass",
+  inherit = onesurvivalBase,
+  private = list(
+    .boot_cache = NULL,
+    .boot_key   = NULL,
+    
+    .run = function() {
+      
+      # `self$data` contains the data
+      # `self$options` contains the options
+      # `self$results` contains the results object (to populate)
+      
+      if (is.null(self$options$time) || is.null(self$options$status)) {
+        private$.boot_cache <- NULL
+        private$.boot_key   <- NULL
+        self$results$km_plot$setVisible(FALSE)
+        self$results$tablestyle_boot$setVisible(FALSE)
+        self$results$boot_plot_null$setVisible(FALSE)
+        self$results$boot_plot_interval$setVisible(FALSE)
+        return(NULL)
+      }
+      
+      self$results$km_plot$setVisible(TRUE)
+      
+      # 1. Extract column names and build data.table
+      time_var   <- self$options$time
+      status_var <- self$options$status
+      
+      dasu <- data.table::as.data.table(self$data[, c(time_var, status_var), drop = FALSE])
+      dasu[[time_var]] <- jmvcore::toNumeric(dasu[[time_var]])
+      
+      # Ensure status is numeric/logical for survival::Surv() if passed as a factor
+      if (is.factor(dasu[[status_var]])) {
+        if (!is.null(self$options$refl) && nzchar(as.character(self$options$refl))) {
+          dasu[[status_var]] <- as.integer(as.character(dasu[[status_var]]) == as.character(self$options$refl))
+        } else {
+          dasu[[status_var]] <- as.integer(dasu[[status_var]]) - 1L
+        }
+      } else {
+        dasu[[status_var]] <- jmvcore::toNumeric(dasu[[status_var]])
+      }
+      
+      # 2. Map UI option values to rcs_km_analysis() arguments
+      mt <- ifelse(
+        is.null(self$options$miss_text) || self$options$miss_text == "",
+        "Mis",
+        self$options$miss_text
+      )
+      
+      conf_type_val <- if (!is.null(self$options$conf_type) && self$options$conf_type == "loglog") {
+        "log-log"
+      } else if (!is.null(self$options$conf_type)) {
+        self$options$conf_type
+      } else {
+        "log"
+      }
+      
+      risk_format_val <- switch(
+        if (is.null(self$options$risk_format)) "nrisk" else self$options$risk_format,
+        "nrisk"  = "n.risk",
+        "nevent" = "n.risk (n.event)",
+        "cevent" = "n.risk (cum.event)",
+        "n.risk"
+      )
+      
+      x_inc <- as.numeric(self$options$x_inc)
+      if (length(x_inc) == 0L || is.na(x_inc) || x_inc <= 0) {
+        x_inc <- NULL
+      }
+      
+      ###################################
+      ### Creates the output (KM Summary & Plot)
+      ###################################
+      call_km <- rcs_km_analysis(
+        data         = dasu,
+        time         = time_var,
+        status       = status_var,
+        group        = NULL,
+        conf_level   = as.numeric(self$options$conf_level) / 100,
+        conf_type    = conf_type_val,
+        nd_num       = as.numeric(self$options$nd_num),
+        font_size    = as.numeric(self$options$font_size),
+        miss_yn      = isTRUE(self$options$miss_yn),
+        testyn       = FALSE,
+        miss_text    = mt,
+        conf_int     = isTRUE(self$options$conf_int),
+        censor_marks = isTRUE(self$options$censor_marks),
+        median_line  = isTRUE(self$options$median_line),
+        risk_table   = isTRUE(self$options$risk_table),
+        risk_format  = risk_format_val,
+        x_breaks     = x_inc,
+        xlab         = time_var
+      )
+      
+      wrapper_div_style <- "width: 185%; max-width: 1400px; overflow-x: auto;"
+      self$results$tablestyle_events$setContent(
+        sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_km$table_events))
+      )
+      self$results$tablestyle_medians$setContent(
+        sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_km$table_medians))
+      )
+      
+      # Store plot object in image state for .km_plot_interval()
+      self$results$km_plot$setState(call_km$plot)
+      
+      ###################################
+      ### Creates the output (Bootstrap with Persistent Result State)
+      ###################################
+      if (isTRUE(self$options$boot_yn)) {
+        self$results$tablestyle_boot$setVisible(TRUE)
+        self$results$boot_plot_null$setVisible(isTRUE(self$options$testyn_test) && isTRUE(self$options$boot_nullplot_yn))
+        self$results$boot_plot_interval$setVisible(isTRUE(self$options$boot_intervalplot_yn))
+        
+        current_key <- list(
+          time   = time_var,
+          status = status_var,
+          refl   = self$options$refl,
+          t_vec  = dasu[[time_var]],
+          s_vec  = dasu[[status_var]]
+        )
+        
+        cached <- self$results$tablestyle_boot$state
+        need_resample <- is.null(cached) || !identical(cached$key, current_key)
+        
+        call_boot <- rcs_onesurv_boot(
+          data                 = dasu,
+          time                 = time_var,
+          status               = status_var,
+          conf_boot            = as.numeric(self$options$conf_level) / 100,
+          nh_boot              = as.numeric(self$options$nh_test),
+          alt_boot             = self$options$alt_test,
+          nd_num               = as.numeric(self$options$nd_num),
+          font_size            = as.numeric(self$options$font_size),
+          testyn_boot          = isTRUE(self$options$testyn_test),
+          boot_nullplot_yn     = isTRUE(self$options$boot_nullplot_yn),
+          boot_intervalplot_yn = isTRUE(self$options$boot_intervalplot_yn),
+          boot_samples         = if (need_resample) NULL else cached$samples,
+          resample             = need_resample
+        )
+        
+        if (need_resample) {
+          self$results$tablestyle_boot$setState(list(
+            key     = current_key,
+            samples = call_boot$boot_samples
+          ))
+        }
+        
+        tbl_boot <- as.character(call_boot$table)
+        final_boot_html <- sprintf('<div style="%s">%s</div>', wrapper_div_style, tbl_boot)
+        self$results$tablestyle_boot$setContent(final_boot_html)
+        
+        self$results$boot_plot_null$setState(call_boot$plot_null)
+        self$results$boot_plot_interval$setState(call_boot$plot_interval)
+      } else {
+        self$results$tablestyle_boot$setState(NULL)
+        self$results$tablestyle_boot$setVisible(FALSE)
+        self$results$boot_plot_null$setVisible(FALSE)
+        self$results$boot_plot_interval$setVisible(FALSE)
+      }
+      
+      
+    },
+    
+    .ghostplot = function(image, ...) {
+      return(FALSE)
+    },
+    
+    .km_plot_interval = function(image, ...) {
+      if (is.null(self$options$time) || is.null(self$options$status))
+        return(FALSE)
+      if (is.null(image$state))
+        return(FALSE)
+      
+      print(image$state)
+      return(TRUE)
+    },
+    
+    .boot_plot_null = function(image, ...) {
+      if (is.null(self$options$time) || is.null(self$options$status))
+        return(FALSE)
+      if (is.null(image$state))
+        return(FALSE)
+      
+      print(image$state)
+      return(TRUE)
+    },
+    
+    .boot_plot_interval = function(image, ...) {
+      if (is.null(self$options$time) || is.null(self$options$status))
+        return(FALSE)
+      if (is.null(image$state))
+        return(FALSE)
+      
+      print(image$state)
+      return(TRUE)
+    })
+)
