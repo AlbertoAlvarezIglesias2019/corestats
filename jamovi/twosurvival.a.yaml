@@ -1,0 +1,162 @@
+---
+name:  twosurvival
+title: Independent Samples Survival
+menuGroup: Core Stat
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: time
+      title: Time
+      type: Variable
+      suggested: [ continuous ]
+      permitted: [ numeric ]
+
+
+    - name: status
+      title: Censor Indicator
+      type: Variable
+      suggested: [ ordinal, nominal ]
+      permitted: [ factor ]
+      
+    - name: evel
+      title: Event
+      type: Level
+      variable: (status)
+ 
+    - name: by
+      title: Grouping variable
+      type: Variable
+      suggested: [ ordinal, nominal ]
+      permitted: [ factor ]
+      
+    - name: refl
+      title: Reference value
+      type: Level
+      variable: (by)
+      
+    - name: nd_num
+      type: Integer
+      default: 1
+      hidden: true   
+      
+    - name: miss_yn
+      title: Include missing values
+      type: Bool
+      default: false  
+
+    - name: conf_int
+      title: Confidence intervals
+      type: Bool
+      default: false  
+
+    - name: conf_type
+      title: Interval type
+      type: List
+      options:
+        - title: Log (cumulative hazard)
+          name:  log
+        - title: Log-log (Kalbfleisch-Prentice)
+          name:  log-log
+        - title: Linear (standard)
+          name:  plain
+        - title: Logit (log-odds)
+          name:  logit
+      default: log
+      
+    - name: censor_marks
+      title: Censoring tick marks
+      type: Bool
+      default: false  
+
+    - name: plot_pvalue
+      title: Log-rank P-value
+      type: Bool
+      default: false      
+
+
+    - name: median_line
+      title: Median survival lines
+      type: Bool
+      default: false  
+
+    - name: risk_table
+      title: Number-at-risk table
+      type: Bool
+      default: false  
+
+    - name: risk_format
+      title: Cell format
+      type: List
+      options:
+        - title: Number at risk
+          name:  nrisk
+        - title: Number at risk (events)
+          name:  nevent
+        - title: Number at risk (cumulative events)
+          name:  cevent
+      default: nrisk
+      
+    - name: font_size # <-- This is the name R will use
+      type: Number
+      default: 20
+      hidden: true
+
+    - name: x_inc
+      type: String
+      
+    - name: testyn_test
+      title: Hypothesis test
+      type: Bool
+      default: false 
+      
+    - name: conf_level
+      type: Number
+      default: 95
+      hidden: true 
+      
+    - name: nh_test
+      title: Hypothesised value
+      type: Number
+      default: 0  
+      
+    - name: alt_test
+      title: Alternative hypothesis
+      type: List
+      options:
+        - title: Two-sided
+          name: two.sided
+        - title: Greater
+          name: greater
+        - title: Less
+          name: less
+      default: two.sided
+      
+
+
+    - name: boot_yn
+      title: Perform bootstrap
+      type: Bool
+      default: false 
+      
+
+    - name: boot_nullplot_yn
+      title: Null distribution plot
+      type: Bool
+      default: false 
+      
+      
+    - name: boot_intervalplot_yn
+      title: Confidence interval plot
+      type: Bool
+      default: false
+      
+    - name: miss_text
+      title: Missing Values Label
+      type: String
+      hidden: true
+      
+...
