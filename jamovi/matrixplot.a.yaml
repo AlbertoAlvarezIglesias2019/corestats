@@ -1,0 +1,124 @@
+---
+name:  matrixplot
+title: Matrix Plot
+menuGroup: Core Graph
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: vars
+      title: Variables
+      type: Variables
+      suggested: [ continuous ]
+      permitted: [ numeric ]
+
+    - name: color_by
+      title: Color by
+      type: Variable
+      suggested: [  ordinal, nominal ]
+      permitted: [ factor ]
+
+    - name: matrix_type
+      title: Matrix Type
+      type: List
+      options:
+        - title: Full
+          name: full
+        - title: Lower-left triangle
+          name: lower
+        - title: Upper-right triangle
+          name: upper
+      default: full
+      
+
+    - name: diag_type
+      title: Diagonal Display
+      type: List
+      options:
+        - title: Variable names
+          name: label
+        - title: Histograms
+          name: hist
+        - title: Density curves
+          name: dens
+        - title: Blank
+          name: none
+      default: label
+  
+    - name: best_fit_type
+      title: Method
+      type: List
+      options:
+        - title: None
+          name:  none
+        - title: Regression
+          name:  reg
+        - title: Smoother
+          name:  smo
+      default: none
+
+    - name: best_fit_int_yn
+      title: Confidence intervals
+      type: Bool
+      default: false
+
+
+    - name: cor_yn
+      title: Pearson correlation
+      type: Bool
+      default: false
+      
+    - name: legend_pos
+      title: Legend position
+      type: List
+      options:
+        - title: None
+          name:  none
+        - title: Left
+          name:  left
+        - title: Top
+          name:  top
+        - title: Right
+          name:  right
+        - title: Bottom
+          name:  bottom
+      default: right
+
+
+    - name: font_size # <-- This is the name R will use
+      type: Number
+      default: 21
+      hidden: true
+
+    - name: point_size  # <-- NEW OPTION
+      type: Number
+      default: 6
+      hidden: true
+
+    - name: line_size  # <-- NEW OPTION
+      type: Number
+      default: 3
+      hidden: true
+
+    - name: main_title
+      type: String
+      hidden: true
+
+    - name: main_subtitle
+      type: String
+      hidden: true
+
+    - name: legend_title
+      type: String
+      hidden: true
+
+
+    - name: smooth_span
+      title: Smoother Span
+      type: Number
+      default: 0.75
+      hidden: true
+...
