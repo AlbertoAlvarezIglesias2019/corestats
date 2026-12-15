@@ -1,10 +1,11 @@
-#' @title Generate a Longitudinal / Trajectory Line Plot with Average Line Option
+#' @title Generate a Longitudinal / Trajectory Line Plot with Average Line & Boxplot Options
 #'
 #' @description This function generates a customizable line plot for longitudinal,
 #'    repeated-measures, or ordered data, adapted to the `corestats` package
 #'    conventions. It supports individual subject trajectories (`subject_id`),
-#'    group coloring (`color_by`), faceting (`panel_by`), and an optional group or
-#'    overall average trend line (`avg_line_yn`) with uncertainty bands.
+#'    group coloring (`color_by`), faceting (`panel_by`), distribution boxplots
+#'    (`boxplot_yn`), and an optional group or overall average trend line
+#'    (`avg_line_yn`) with uncertainty bands.
 #'
 #' @param data A data frame or data.table containing the variables to plot.
 #' @param y_axis A character string specifying the name of the continuous dependent
@@ -14,7 +15,7 @@
 #' @param subject_id An optional character string specifying the subject/unit ID variable
 #'    used to connect observations belonging to the same individual. Default is `NULL`.
 #' @param color_by An optional character string specifying the variable used for grouping
-#'    and coloring lines and points. Default is `NULL`.
+#'    and coloring lines, points, and boxplots. Default is `NULL`.
 #' @param panel_by An optional character string specifying the variable used for faceting
 #'    the plot into panels. Default is `NULL`.
 #' @param avg_line_yn A logical value. If TRUE, overlays an average line (overall or per
@@ -27,8 +28,20 @@
 #'    around the average line. Default is `FALSE`.
 #' @param avg_points_yn A logical value. If TRUE (and `avg_line_yn = TRUE`), displays points
 #'    along the average trend line independently of `points_yn`. Default is `TRUE`.
+#' @param boxplot_yn A logical value. If TRUE, overlays boxplots at each `x_axis` value
+#'    (grouped and dodged by `color_by` if discrete). Rendered behind trajectories and
+#'    average lines. Default is `FALSE`.
+#' @param boxplot_alpha A character string or numeric value between 0 and 1 controlling
+#'    the fill transparency of the boxplots. Default is `"0.25"`.
+#' @param boxplot_width An optional character string or numeric value controlling the
+#'    total width of the boxplot group at each x-axis tick. If NULL, computed automatically
+#'    from the x-axis resolution. Default is `NULL`.
+#' @param boxplot_outliers_yn A logical value. If TRUE, displays outlier points on the
+#'    boxplots. Set to `FALSE` to avoid duplicate points when `points_yn = TRUE`.
+#'    Default is `TRUE`.
 #' @param lines_yn A logical value. If TRUE, displays individual/raw lines connecting
-#'    observations. Default is `TRUE`.
+#'    observations (requires `subject_id` when multiple observations exist per timepoint).
+#'    Default is `TRUE`.
 #' @param points_yn A logical value. If TRUE, displays individual/raw points at each
 #'    observation. Default is `TRUE`.
 #' @param miss_yn A logical value. If TRUE, missing values in grouping variables are
@@ -59,12 +72,14 @@
 #' @details Uses `data.table` for fast internal aggregation and `ggplot2` for rendering.
 #'    When both `subject_id` and `avg_line_yn = TRUE` are specified, individual trajectories
 #'    are automatically rendered thinner and semi-transparent so the bold average trend line(s)
-#'    stand out clearly.
+#'    stand out clearly. When `boxplot_yn = TRUE` and `color_by` is discrete, boxplots,
+#'    average lines, and average points share a synchronized dodge width so trend lines
+#'    align directly with the center of each group's boxplot.
 #'
 #' @examples
 #' # Use the built-in ChickWeight longitudinal dataset
 #' data(ChickWeight)
-#' ChickWeight$Time[c(10,45,67,89)]<-NA
+#' ChickWeight$Time[c(10, 45, 67, 89)] <- NA
 #'
 #' # 1. Individual subject trajectories over time
 #' rcs_lineplot(
@@ -127,6 +142,45 @@
 #'   avg_points_yn = TRUE
 #' )
 #'
+#' # 6. Dodged boxplots aligned with group median lines across selected timepoints
+#' rcs_lineplot(
+#'   data = ChickWeight[ChickWeight$Time %in% c(0, 10, 20), ],
+#'   y_axis = "weight",
+#'   x_axis = "Time",
+#'   color_by = "Diet",
+#'   boxplot_yn = TRUE,
+#'   avg_line_yn = TRUE,
+#'   avg_type = "median",
+#'   points_yn = FALSE,
+#'   main_title = "Weight Distribution & Median Trend by Diet"
+#' )
+#'
+#' # 7. Boxplots + subject trajectories + mean trend line, faceted by Diet
+#' rcs_lineplot(
+#'   data = ChickWeight[ChickWeight$Time %in% c(0, 6, 12, 18, 21), ],
+#'   y_axis = "weight",
+#'   x_axis = "Time",
+#'   subject_id = "Chick",
+#'   color_by = "Diet",
+#'   panel_by = "Diet",
+#'   boxplot_yn = TRUE,
+#'   boxplot_outliers_yn = FALSE,
+#'   avg_line_yn = TRUE,
+#'   legend_pos = "none"
+#' )
+#'
+#' # 8. Pure grouped boxplots across timepoints (no lines or raw points)
+#' rcs_lineplot(
+#'   data = ChickWeight[ChickWeight$Time %in% c(0, 10, 20), ],
+#'   y_axis = "weight",
+#'   x_axis = "Time",
+#'   color_by = "Diet",
+#'   boxplot_yn = TRUE,
+#'   boxplot_alpha = "0.4",
+#'   lines_yn = FALSE,
+#'   points_yn = FALSE
+#' )
+#'
 #' @export
 rcs_lineplot <- function(data,
                          y_axis,
@@ -138,6 +192,10 @@ rcs_lineplot <- function(data,
                          avg_type = "mean",
                          avg_int_yn = FALSE,
                          avg_points_yn = TRUE,
+                         boxplot_yn = FALSE,
+                         boxplot_alpha = "0.25",
+                         boxplot_width = NULL,
+                         boxplot_outliers_yn = TRUE,
                          lines_yn = TRUE,
                          points_yn = TRUE,
                          miss_yn = FALSE,
@@ -165,13 +223,15 @@ rcs_lineplot <- function(data,
   if (!avg_type %in% c("mean", "median")) avg_type <- "mean"
   
   # Safe logical coercion
-  avg_line_yn   <- isTRUE(as.logical(avg_line_yn))
-  avg_int_yn    <- isTRUE(as.logical(avg_int_yn))
-  avg_points_yn <- isTRUE(as.logical(avg_points_yn))
-  lines_yn      <- isTRUE(as.logical(lines_yn))
-  points_yn     <- isTRUE(as.logical(points_yn))
-  miss_yn       <- isTRUE(as.logical(miss_yn))
-  y_axis_logyn  <- isTRUE(as.logical(y_axis_logyn))
+  avg_line_yn         <- isTRUE(as.logical(avg_line_yn))
+  avg_int_yn          <- isTRUE(as.logical(avg_int_yn))
+  avg_points_yn       <- isTRUE(as.logical(avg_points_yn))
+  boxplot_yn          <- isTRUE(as.logical(boxplot_yn))
+  boxplot_outliers_yn <- isTRUE(as.logical(boxplot_outliers_yn))
+  lines_yn            <- isTRUE(as.logical(lines_yn))
+  points_yn           <- isTRUE(as.logical(points_yn))
+  miss_yn             <- isTRUE(as.logical(miss_yn))
+  y_axis_logyn        <- isTRUE(as.logical(y_axis_logyn))
   
   # Helper inline functions (consistent with rcs_scatterplot & rcs_matrixplot)
   honest_numeric <- function(val, default) {
@@ -189,11 +249,13 @@ rcs_lineplot <- function(data,
   }
   
   # Sizes conversion & safety fallbacks
-  font_size  <- honest_numeric(font_size, default = 14)
-  point_size <- honest_numeric(point_size, default = 2.5)
-  line_size  <- honest_numeric(line_size, default = 1)
-  line_alpha <- min(1, honest_numeric(line_alpha, default = 0.8))
-  y_inc_num  <- honest_numeric(y_inc, default = NULL)
+  font_size         <- honest_numeric(font_size, default = 14)
+  point_size        <- honest_numeric(point_size, default = 2.5)
+  line_size         <- honest_numeric(line_size, default = 1)
+  line_alpha        <- min(1, honest_numeric(line_alpha, default = 0.8))
+  boxplot_alpha     <- min(1, honest_numeric(boxplot_alpha, default = 0.25))
+  boxplot_width_num <- honest_numeric(boxplot_width, default = NULL)
+  y_inc_num         <- honest_numeric(y_inc, default = NULL)
   
   # Text fallbacks
   main_title    <- honest_text(main_title, "")
@@ -257,6 +319,26 @@ rcs_lineplot <- function(data,
     data.table::setorder(indat, x_axis)
   }
   
+  # Compute shared dodge width when boxplots and discrete color_by are used
+  use_group_dodge <- boxplot_yn && !is.null(color_by) && !isnum_color_by
+  if (use_group_dodge) {
+    x_res <- if (is.numeric(indat$x_axis) || inherits(indat$x_axis, "Date")) {
+      ggplot2::resolution(as.numeric(indat$x_axis), zero = FALSE)
+    } else {
+      1
+    }
+    dodge_w   <- if (!is.null(boxplot_width_num)) boxplot_width_num else x_res * 0.65
+    dodge_pos <- ggplot2::position_dodge(width = dodge_w)
+  } else {
+    dodge_w   <- boxplot_width_num
+    dodge_pos <- "identity"
+  }
+  
+  # Check if raw lines without subject_id are unambiguous (at most 1 obs per cell)
+  cell_cols <- intersect(c("x_axis", "color_by", "panel_by"), names(indat))
+  has_single_obs_per_cell <- nrow(indat) > 0 && max(indat[, .N, by = cell_cols]$N) == 1L
+  allow_raw_lines <- lines_yn && (!is.null(subject_id) || has_single_obs_per_cell)
+  
   # Determine effective styling for individual layers when average line is active
   has_indiv_layer <- !is.null(subject_id) || !avg_line_yn
   indiv_alpha <- if (avg_line_yn && !is.null(subject_id)) min(line_alpha, 0.35) else line_alpha
@@ -266,10 +348,41 @@ rcs_lineplot <- function(data,
   fp <- ggplot2::ggplot(indat, ggplot2::aes(x = x_axis, y = y_axis)) +
     ggplot2::geom_blank()
   
-  # 1. Individual / raw trajectories (controlled strictly by lines_yn and points_yn)
+  # 0. Optional Boxplot layer (rendered first so trajectories and average lines sit on top)
+  if (boxplot_yn && nrow(indat) > 0) {
+    box_outlier_shape <- if (boxplot_outliers_yn) 19 else NA
+    box_line_width    <- max(0.4, line_size * 0.6)
+    
+    box_args <- list(
+      alpha         = boxplot_alpha,
+      linewidth     = box_line_width,
+      outlier.shape = box_outlier_shape,
+      outlier.size  = point_size * 0.8
+    )
+    if (!is.null(dodge_w)) {
+      box_args$width <- dodge_w
+    }
+    
+    if (use_group_dodge) {
+      box_args$mapping  <- ggplot2::aes(
+        group  = interaction(x_axis, color_by, drop = TRUE),
+        colour = color_by,
+        fill   = color_by
+      )
+      box_args$position <- dodge_pos
+    } else {
+      box_args$mapping <- ggplot2::aes(group = x_axis)
+      box_args$colour  <- "#475569"
+      box_args$fill    <- "#94A3B8"
+    }
+    
+    fp <- fp + do.call(ggplot2::geom_boxplot, box_args)
+  }
+  
+  # 1. Individual / raw trajectories
   if (has_indiv_layer) {
     if (!is.null(subject_id) && !is.null(color_by)) {
-      if (lines_yn) {
+      if (allow_raw_lines) {
         fp <- fp + ggplot2::geom_line(
           ggplot2::aes(group = subject_id, colour = color_by),
           linewidth = indiv_width,
@@ -278,13 +391,14 @@ rcs_lineplot <- function(data,
       }
       if (points_yn) {
         fp <- fp + ggplot2::geom_point(
-          ggplot2::aes(colour = color_by),
+          ggplot2::aes(colour = color_by, group = color_by),
           size = if (avg_line_yn) point_size * 0.7 else point_size,
-          alpha = indiv_alpha
+          alpha = indiv_alpha,
+          position = dodge_pos
         )
       }
     } else if (!is.null(subject_id)) {
-      if (lines_yn) {
+      if (allow_raw_lines) {
         fp <- fp + ggplot2::geom_line(
           ggplot2::aes(group = subject_id),
           colour = "#475569",
@@ -300,22 +414,24 @@ rcs_lineplot <- function(data,
         )
       }
     } else if (!is.null(color_by) && !isnum_color_by) {
-      if (lines_yn) {
+      if (allow_raw_lines) {
         fp <- fp + ggplot2::geom_line(
           ggplot2::aes(group = color_by, colour = color_by),
           linewidth = indiv_width,
-          alpha = indiv_alpha
+          alpha = indiv_alpha,
+          position = dodge_pos
         )
       }
       if (points_yn) {
         fp <- fp + ggplot2::geom_point(
-          ggplot2::aes(colour = color_by),
+          ggplot2::aes(colour = color_by, group = color_by),
           size = point_size,
-          alpha = indiv_alpha
+          alpha = indiv_alpha,
+          position = dodge_pos
         )
       }
     } else {
-      if (lines_yn) {
+      if (allow_raw_lines) {
         fp <- fp + ggplot2::geom_line(
           ggplot2::aes(group = 1),
           linewidth = indiv_width,
@@ -332,7 +448,7 @@ rcs_lineplot <- function(data,
     }
   }
   
-  # 2. Average line & average points overlay (independent of lines_yn and points_yn)
+  # 2. Average line & average points overlay (aligned with dodged boxplots when active)
   if (avg_line_yn && nrow(indat) > 0) {
     grp_cols <- c("x_axis")
     if (!is.null(color_by) && !isnum_color_by) grp_cols <- c(grp_cols, "color_by")
@@ -362,6 +478,7 @@ rcs_lineplot <- function(data,
           data = avg_dt,
           ggplot2::aes(x = x_axis, ymin = y_low, ymax = y_high, fill = color_by, group = color_by),
           alpha = 0.2,
+          position = dodge_pos,
           inherit.aes = FALSE
         )
       }
@@ -369,13 +486,15 @@ rcs_lineplot <- function(data,
         data = avg_dt,
         ggplot2::aes(x = x_axis, y = y_avg, colour = color_by, group = color_by),
         linewidth = avg_width,
+        position = dodge_pos,
         inherit.aes = FALSE
       )
       if (avg_points_yn) {
         fp <- fp + ggplot2::geom_point(
           data = avg_dt,
-          ggplot2::aes(x = x_axis, y = y_avg, colour = color_by),
+          ggplot2::aes(x = x_axis, y = y_avg, colour = color_by, group = color_by),
           size = point_size * 1.25,
+          position = dodge_pos,
           inherit.aes = FALSE
         )
       }
