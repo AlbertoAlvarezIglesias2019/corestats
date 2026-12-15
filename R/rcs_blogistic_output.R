@@ -1,9 +1,10 @@
 #' @title Binary Logistic Regression Summary, Analysis of Deviance, Model Fit, and Logit Equation Tables
 #' @description Fits a binary logistic regression model (`glm` with `binomial(link = "logit")`)
-#'   and generates formatted HTML tables for regression coefficients (Beta, SE, 95% CI, OR,
-#'   95% CI for OR, z-statistic, and p-values), Analysis of Deviance (Type III SAS/SPSS/Minitab
-#'   style or Type I sequential Likelihood Ratio tests), model fit statistics, and Minitab-style
-#'   logit regression equations using only base R, `data.table`, `knitr`, and `kableExtra`.
+#'   and generates formatted HTML tables for outcome summary counts/percentages, regression
+#'   coefficients (Beta, SE, 95% CI, OR, 95% CI for OR, z-statistic, and p-values), Analysis of
+#'   Deviance (Type III SAS/SPSS/Minitab style or Type I sequential Likelihood Ratio tests), model
+#'   fit statistics, and Minitab-style logit regression equations using only base R, `data.table`,
+#'   `knitr`, and `kableExtra`.
 #'   When the response variable is already a `factor`, its first (reference) level is treated
 #'   as the event of interest; otherwise, R's default event coding (`1`, `TRUE`, or second level)
 #'   is preserved.
@@ -14,10 +15,11 @@
 #' @param nd_betas An integer specifying the number of decimal places for Beta, SE, 95% CI (Beta),
 #'   and logit equation coefficients.
 #' @param nd_or An integer specifying the number of decimal places for Odds Ratios (OR) and their 95% CIs.
-#' @param nd_cat An integer specifying the number of decimal places for the percentage of events
-#'   displayed in the model fit statistics table (default `1`).
+#' @param nd_cat An integer specifying the number of decimal places for outcome category percentages
+#'   in the outcome summary and model fit statistics tables (default `1`).
 #' @param font_size An integer specifying the font size for the output tables.
-#' @param miss_yn A logical value (`FALSE` by default) to include missing count in the model fit table.
+#' @param miss_yn A logical value (`FALSE` by default) to include missing count in the outcome summary
+#'   and model fit tables.
 #' @param miss_text A character string label for missing observations (default `"Mis"`).
 #' @param show_intercept A logical value (`FALSE` by default, matching `tbl_regression`) to
 #'   include the `(Intercept)` row in the regression table.
@@ -28,6 +30,7 @@
 #'
 #' @return A `list` containing:
 #'   \itemize{
+#'     \item \strong{table_summ}: A `kableExtra` HTML table with outcome category counts and percentages.
 #'     \item \strong{table_infe}: A `kableExtra` HTML table with Beta, SE, 95% CI (Beta), OR, 95% CI (OR), z-statistics, and p-values.
 #'     \item \strong{table_anova}: A `kableExtra` HTML table with the Analysis of Deviance (Likelihood Ratio Chi-Square) decomposition.
 #'     \item \strong{table_fit}: A `kableExtra` HTML table with N, Events, Log-Likelihood, McFadden's R-squared, Nagelkerke R-squared, AUC, AIC, and BIC.
@@ -48,9 +51,11 @@
 #'   nd_or = 2,
 #'   nd_cat = 1,
 #'   font_size = 14,
-#'   ss_type = "III"
+#'   ss_type = "III",
+#'   miss_yn=TRUE
 #' )
 #'
+#' logit_res$table_summ
 #' logit_res$table_infe
 #' logit_res$table_anova
 #' logit_res$table_fit
@@ -113,18 +118,99 @@ rcs_blogistic_output <- function(data, modelFormula, nd_betas = 2, nd_or = 2,
   }
   
   resp_col <- stats::model.response(stats::model.frame(fit))
-  event_level <- if (is.factor(resp_col)) {
-    levels(resp_col)[2]
+  if (is.factor(resp_col)) {
+    non_event_level <- levels(resp_col)[1]
+    event_level     <- levels(resp_col)[2]
   } else if (is.logical(resp_col)) {
-    "TRUE"
+    non_event_level <- "FALSE"
+    event_level     <- "TRUE"
   } else {
-    as.character(sort(unique(resp_col))[2])
+    u_resp          <- sort(unique(resp_col))
+    non_event_level <- as.character(u_resp[1])
+    event_level     <- as.character(u_resp[2])
   }
   
   term_labels <- attr(stats::terms(fit), "term.labels")
   assign_idx  <- attr(stats::model.matrix(fit), "assign")
   coef_names  <- names(stats::coef(fit))
   xlevels     <- fit$xlevels
+  
+  # --- 1B. BUILD OUTCOME SUMMARY TABLE (table_summ) ---
+  n_used   <- stats::nobs(fit)
+  n_miss   <- if (!is.null(fit$na.action)) length(fit$na.action) else 0L
+  y_bin    <- as.numeric(fit$y)
+  n_events <- sum(y_bin == 1, na.rm = TRUE)
+  n_nonev  <- sum(y_bin == 0, na.rm = TRUE)
+  pct_ev   <- safe_nd(100 * n_events / n_used, nd_cat)
+  pct_no   <- safe_nd(100 * n_nonev / n_used, nd_cat)
+  pct_tot  <- safe_nd(100, nd_cat)
+  
+  if (miss_yn) {
+    summ_dt <- data.table::data.table(
+      Category = c(paste0(event_level, " (Event)"), non_event_level, "Total", miss_text),
+      n        = as.character(c(n_events, n_nonev, n_used, n_miss)),
+      Pct      = c(paste0(pct_ev, "%"), paste0(pct_no, "%"), paste0(pct_tot, "%"), "")
+    )
+  } else {
+    summ_dt <- data.table::data.table(
+      Category = c(paste0(event_level, " (Event)"), non_event_level, "Total"),
+      n        = as.character(c(n_events, n_nonev, n_used)),
+      Pct      = paste0(c(pct_ev, pct_no, pct_tot), "%")
+    )
+  }
+  
+  dframe_summ_df <- as.data.frame(summ_dt)
+  row.names(dframe_summ_df) <- NULL
+  
+  caption_html_summ <- paste0(
+    "<p style='text-align: left; margin-left: 0; font-size: ",
+    font_size + 2,
+    "px; color: maroon; font-weight: bold;'>Outcome Summary: ",
+    outcome_var,
+    "</p>"
+  )
+  
+  table_out_summ <- knitr::kable(
+    dframe_summ_df,
+    format = "html",
+    align = "lcc",
+    col.names = c(outcome_var, "n", "%"),
+    caption = caption_html_summ,
+    escape = FALSE
+  ) |>
+    kableExtra::kable_styling(
+      full_width = FALSE,
+      position = "left",
+      font_size = font_size
+    ) |>
+    kableExtra::column_spec(
+      column = 1:3,
+      border_left = "1px solid #ddd",
+      border_right = "1px solid #ddd",
+      extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
+    ) |>
+    kableExtra::column_spec(
+      column = 1,
+      bold = TRUE
+    ) |>
+    kableExtra::row_spec(
+      row = 0,
+      bold = TRUE,
+      extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
+    ) |>
+    kableExtra::row_spec(
+      row = 3,
+      bold = TRUE,
+      extra_css = "border-top: 1px solid #ddd; border-bottom: 1.5px solid #666;"
+    )
+  
+  if (miss_yn) {
+    table_out_summ <- table_out_summ |>
+      kableExtra::row_spec(
+        row = nrow(dframe_summ_df),
+        extra_css = "border-bottom: 1.5px solid #666;"
+      )
+  }
   
   # --- 2. COMPUTE ANALYSIS OF DEVIANCE TABLE (Type III Marginal LR vs Type I Sequential LR) ---
   if (ss_type == "III") {
@@ -462,13 +548,6 @@ rcs_blogistic_output <- function(data, modelFormula, nd_betas = 2, nd_or = 2,
     )
   
   # --- 5. BUILD MODEL FIT STATISTICS TABLE (table_fit) ---
-  n_used   <- stats::nobs(fit)
-  n_miss   <- if (!is.null(fit$na.action)) length(fit$na.action) else 0L
-  y_bin    <- as.numeric(fit$y)
-  n_events <- sum(y_bin == 1, na.rm = TRUE)
-  n_nonev  <- sum(y_bin == 0, na.rm = TRUE)
-  pct_ev   <- safe_nd(100 * n_events / n_used, nd_cat)
-  
   dev_res  <- fit$deviance
   dev_null <- fit$null.deviance
   mcfadden_r2   <- 1 - (dev_res / dev_null)
@@ -700,6 +779,7 @@ rcs_blogistic_output <- function(data, modelFormula, nd_betas = 2, nd_or = 2,
   }
   
   list(
+    table_summ  = table_out_summ,
     table_infe  = table_out_infe,
     table_anova = table_out_anova,
     table_fit   = table_out_fit,
