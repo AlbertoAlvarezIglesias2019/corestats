@@ -188,7 +188,10 @@ rmanova2wClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         x_axis = self$options$by,
         subject_id = self$options$subject_id,
         color_by = self$options$group,
-        avg_line_yn = TRUE
+        avg_line_yn = TRUE,
+        boxplot_yn = TRUE,
+        lines_yn = FALSE,
+        points_yn = FALSE
       )
       if (is.null(pt)) return(FALSE)
       print(pt)
