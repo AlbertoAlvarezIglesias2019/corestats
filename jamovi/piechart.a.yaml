@@ -25,7 +25,7 @@ options:
 
     - name: panel_by
       title: Panel by
-      type: Variable
+      type: Variables
       suggested: [  ordinal, nominal ]
       permitted: [ factor ]
 
