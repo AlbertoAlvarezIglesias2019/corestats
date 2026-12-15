@@ -66,7 +66,7 @@ rcs_basicstatistics <- function(data, outcome, group_by = NULL,
   
   miss_text <- if (!is.null(miss_text)) paste0("<i>", miss_text, "</i>")  else   paste0("<i>(Unknown)</i>") 
   
-
+  
   # Prepare the table via the data.table-optimized summary function
   dframe <- data.table::as.data.table(
     my_tbl_summary(data, outcome, group_by, suca = suca, suco = suco, nd_num = nd_num, nd_cat = nd_cat)
@@ -79,6 +79,37 @@ rcs_basicstatistics <- function(data, outcome, group_by = NULL,
   t1 <- c("row_type", "label", "test_name", "p.value", "variable", "var_type", "n", "stat_label")
   t2 <- grepl("Overall", names(dframe))
   statc <- names(dframe)[!(names(dframe) %in% t1) & !t2]
+  
+  # Preserve factor level order of group_by (stripping HTML tags such as <br> before matching)
+  if (!is.null(group_by) && group_by %in% names(data) && is.factor(data[[group_by]])) {
+    grp_levels <- levels(data[[group_by]])
+    clean_headers <- trimws(gsub("<[^>]+>", " ", statc))
+    clean_headers <- gsub("&lt;", "<", clean_headers, fixed = TRUE)
+    clean_headers <- gsub("&gt;", ">", clean_headers, fixed = TRUE)
+    clean_headers <- gsub("&amp;", "&", clean_headers, fixed = TRUE)
+    
+    ordered_statc <- character(0)
+    remaining_idx <- seq_along(statc)
+    
+    for (lvl in grp_levels) {
+      if (length(remaining_idx) == 0L) break
+      cur_clean <- clean_headers[remaining_idx]
+      
+      match_pos <- which(cur_clean == lvl)
+      if (length(match_pos) == 0L) {
+        esc_lvl <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", lvl)
+        match_pos <- which(grepl(paste0("^", esc_lvl, "([, (\\s]|$)"), cur_clean))
+      }
+      
+      if (length(match_pos) > 0L) {
+        chosen <- remaining_idx[match_pos]
+        ordered_statc <- c(ordered_statc, statc[chosen])
+        remaining_idx <- remaining_idx[-match_pos]
+      }
+    }
+    statc <- c(ordered_statc, statc[remaining_idx])
+  }
+  
   overallc <- if (!is.null(group_by)) names(dframe)[t2] else statc
   
   # Change missing label directly in memory
