@@ -67,6 +67,7 @@ regressionClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         call_test <- rcs_regression_output(
           data = data,
           modelFormula = modelFormula,
+          nd_num = as.integer(self$options$nd_num), 
           nd_betas = as.integer(self$options$nd_betas), 
           font_size = as.integer(self$options$font_size),
           miss_yn = self$options$miss_yn,
@@ -76,6 +77,8 @@ regressionClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         
         
         wrapper_div_style <- "width: 185%; max-width: 1400px; overflow-x: auto;"
+        self$results$tablestyle_summ$setContent(sprintf('<div style="%s">%s</div>',
+                                                          wrapper_div_style, as.character(call_test$table_summ)))
         self$results$tablestyle_test_1$setContent(sprintf('<div style="%s">%s</div>',
                                                           wrapper_div_style, as.character(call_test$table_infe)))
         
