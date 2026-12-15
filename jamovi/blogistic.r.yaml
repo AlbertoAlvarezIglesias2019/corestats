@@ -10,6 +10,16 @@ items:
       height: 1
       renderFun: .ghostplot
 
+    - name:  tablestyle_summ
+      type:  Html
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+        - method
 
     - name:  tablestyle_test_1
       type:  Html
