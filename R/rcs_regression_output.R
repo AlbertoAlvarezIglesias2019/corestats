@@ -1,16 +1,18 @@
 #' @title Linear Regression Summary, ANOVA, Model Fit, and Regression Equation Tables
 #' @description Fits a linear model (`lm`) and generates formatted HTML tables for
-#'   regression coefficients (with SE, 95% CI, t-statistic, and p-values), ANOVA
-#'   (Type III SAS/SPSS style or Type I sequential), model fit statistics, and
-#'   Minitab-style regression equations using only base R, `data.table`, `knitr`,
-#'   and `kableExtra`.
+#'   outcome summary statistics, regression coefficients (with SE, 95% CI, t-statistic,
+#'   and p-values), ANOVA (Type III SAS/SPSS style or Type I sequential), model fit
+#'   statistics, and Minitab-style regression equations using only base R, `data.table`,
+#'   `knitr`, and `kableExtra`.
 #'
 #' @param data A `data.frame`, `tibble`, or `data.table` containing the variables.
 #' @param modelFormula A formula object or character string specifying the model
 #'   (e.g., `"Sepal.Length ~ Sepal.Width * Species"` or `Sepal.Length ~ Sepal.Width * Species`).
-#' @param nd_betas An integer specifying the number of decimal places for Beta, SE, 95% CI, S, and equation coefficients.
+#' @param nd_betas An integer specifying the number of decimal places for outcome summary
+#'   statistics, Beta, SE, 95% CI, S, and equation coefficients.
 #' @param font_size An integer specifying the font size for the output tables.
-#' @param miss_yn A logical value (`FALSE` by default) to include missing count in the model fit table.
+#' @param miss_yn A logical value (`FALSE` by default) to include missing count in the
+#'   outcome summary and model fit tables.
 #' @param miss_text A character string label for missing observations (default `"Mis"`).
 #' @param show_intercept A logical value (`FALSE` by default, matching `tbl_regression`) to
 #'   include the `(Intercept)` row in the regression table.
@@ -19,6 +21,7 @@
 #'
 #' @return A `list` containing:
 #'   \itemize{
+#'     \item \strong{table_summ}: A `kableExtra` HTML table with summary statistics (N, Mean, SD, Median, IQR, Min, Max) of the outcome variable.
 #'     \item \strong{table_infe}: A `kableExtra` HTML table with regression coefficients, SEs, 95% CIs, t-statistics, and p-values.
 #'     \item \strong{table_anova}: A `kableExtra` HTML table with the ANOVA decomposition.
 #'     \item \strong{table_fit}: A `kableExtra` HTML table with N, S, R-squared, Adjusted R-squared, AIC, and BIC.
@@ -35,6 +38,7 @@
 #'   ss_type = "III"
 #' )
 #'
+#' reg_res$table_summ
 #' reg_res$table_infe
 #' reg_res$table_anova
 #' reg_res$table_fit
@@ -52,10 +56,11 @@
 #'   font_size = 14
 #' )
 #'
+#' reg_3way$table_summ
 #' reg_3way$table_infe
 #'
 #' @export
-rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 14,
+rcs_regression_output <- function(data, modelFormula, nd_num = 1, nd_betas = 1, font_size = 14,
                                   miss_yn = FALSE, miss_text = "Mis",
                                   show_intercept = FALSE, ss_type = c("III", "I")) {
   
@@ -78,10 +83,89 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
   coefs <- summ$coefficients
   ci <- stats::confint(fit)
   
+  outcome_var <- as.character(fml)[2]
   term_labels <- attr(stats::terms(fit), "term.labels")
   assign_idx  <- fit$assign
   coef_names  <- names(stats::coef(fit)) # Matches fit$assign & rownames(ci) 1-to-1
   xlevels     <- fit$xlevels
+  
+  # --- 1B. BUILD OUTCOME SUMMARY TABLE (table_summ) ---
+  y_vec  <- as.numeric(stats::model.response(stats::model.frame(fit)))
+  n_used <- stats::nobs(fit)
+  n_miss <- if (!is.null(fit$na.action)) length(fit$na.action) else 0L
+  
+  if (miss_yn) {
+    summ_dt <- data.table::data.table(
+      Variable = outcome_var,
+      N        = as.character(n_used),
+      Miss     = as.character(n_miss),
+      Mean     = ndformat(mean(y_vec, na.rm = TRUE), nd_num),
+      SD       = ndformat(stats::sd(y_vec, na.rm = TRUE), nd_num),
+      Median   = ndformat(stats::median(y_vec, na.rm = TRUE), nd_num),
+      IQR      = ndformat(stats::IQR(y_vec, na.rm = TRUE), nd_num),
+      Min      = ndformat(min(y_vec, na.rm = TRUE), nd_num),
+      Max      = ndformat(max(y_vec, na.rm = TRUE), nd_num)
+    )
+    summ_headers <- c("Outcome", "N", miss_text, "Mean", "SD", "Median", "IQR", "Min", "Max")
+    summ_align   <- "lcccccccc"
+  } else {
+    summ_dt <- data.table::data.table(
+      Variable = outcome_var,
+      N        = as.character(n_used),
+      Mean     = ndformat(mean(y_vec, na.rm = TRUE), nd_num),
+      SD       = ndformat(stats::sd(y_vec, na.rm = TRUE), nd_num),
+      Median   = ndformat(stats::median(y_vec, na.rm = TRUE), nd_num),
+      IQR      = ndformat(stats::IQR(y_vec, na.rm = TRUE), nd_num),
+      Min      = ndformat(min(y_vec, na.rm = TRUE), nd_num),
+      Max      = ndformat(max(y_vec, na.rm = TRUE), nd_num)
+    )
+    summ_headers <- c("Outcome", "N", "Mean", "SD", "Median", "IQR", "Min", "Max")
+    summ_align   <- "lccccccc"
+  }
+  
+  dframe_summ_df <- as.data.frame(summ_dt)
+  row.names(dframe_summ_df) <- NULL
+  
+  caption_html_summ <- paste0(
+    "<p style='text-align: left; margin-left: 0; font-size: ",
+    font_size + 2,
+    "px; color: maroon; font-weight: bold;'>Outcome Summary: ",
+    outcome_var,
+    "</p>"
+  )
+  
+  table_out_summ <- knitr::kable(
+    dframe_summ_df,
+    format = "html",
+    align = summ_align,
+    col.names = summ_headers,
+    caption = caption_html_summ,
+    escape = FALSE
+  ) |>
+    kableExtra::kable_styling(
+      full_width = FALSE,
+      position = "left",
+      font_size = font_size
+    ) |>
+    kableExtra::column_spec(
+      column = 1:ncol(dframe_summ_df),
+      border_left = "1px solid #ddd",
+      border_right = "1px solid #ddd",
+      extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
+    ) |>
+    kableExtra::column_spec(
+      column = 1,
+      bold = TRUE
+    ) |>
+    kableExtra::row_spec(
+      row = 0,
+      bold = TRUE,
+      extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
+    ) |>
+    kableExtra::row_spec(
+      row = 1,
+      extra_css = "border-bottom: 1.5px solid #666;"
+    )
   
   # --- 2. COMPUTE ANOVA TABLE DATA (Type III SAS/SPSS vs Type I Sequential) ---
   if (ss_type == "III") {
@@ -127,7 +211,6 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
         pval_str <- pvformat(stats::pf(f_val, df1, df_res, lower.tail = FALSE))
       }
       
-
       data.table::data.table(
         raw_term  = term_labels[i],
         term      = gsub("`", "", gsub(":", " * ", term_labels[i], fixed = TRUE), fixed = TRUE),
@@ -302,7 +385,6 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
     }
   }
   
-  
   res_dt <- data.table::rbindlist(rows_list)
   header_rows <- which(res_dt$is_header)
   data.table::set(res_dt, j = "is_header", value = NULL)
@@ -310,7 +392,6 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
   dframe_infe_df <- as.data.frame(res_dt)
   row.names(dframe_infe_df) <- NULL
   
-  outcome_var <- as.character(fml)[2]
   caption_html_infe <- paste0(
     "<p style='text-align: left; margin-left: 0; font-size: ",
     font_size + 2,
@@ -416,9 +497,6 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
     )
   
   # --- 5. BUILD MODEL FIT STATISTICS TABLE (table_fit) ---
-  n_used <- stats::nobs(fit)
-  n_miss <- if (!is.null(fit$na.action)) length(fit$na.action) else 0L
-  
   if (miss_yn) {
     fit_dt <- data.table::data.table(
       N       = as.character(n_used),
@@ -624,6 +702,7 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
   }
   
   list(
+    table_summ  = table_out_summ,
     table_infe  = table_out_infe,
     table_anova = table_out_anova,
     table_fit   = table_out_fit,
@@ -631,3 +710,4 @@ rcs_regression_output <- function(data, modelFormula, nd_betas = 1, font_size = 
     model_fit   = fit
   )
 }
+
