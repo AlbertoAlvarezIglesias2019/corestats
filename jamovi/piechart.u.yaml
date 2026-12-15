@@ -42,7 +42,7 @@ children:
         children:
           - type: VariablesListBox
             name: panel_by
-            maxItemCount: 1
+            maxItemCount: 2
             isTarget: true
 
   # 3. Custom Manual Table
