@@ -37,6 +37,12 @@ options:
       title: Reference value
       type: Level
       variable: (by)
+
+    - name: panel_by
+      title: Panel by
+      type: Variable
+      suggested: [ ordinal, nominal ]
+      permitted: [ factor ]
       
     - name: nd_num
       type: Integer
@@ -102,7 +108,7 @@ options:
       
     - name: font_size # <-- This is the name R will use
       type: Number
-      default: 20
+      default: 18
       hidden: true
 
     - name: x_inc
@@ -153,6 +159,14 @@ options:
       title: Confidence interval plot
       type: Bool
       default: false
+      
+    - name: panelby_text
+      type: String
+      hidden: true
+      
+    - name: groupby_text
+      type: String
+      hidden: true
       
     - name: miss_text
       title: Missing Values Label
