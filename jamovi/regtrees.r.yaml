@@ -1,0 +1,21 @@
+---
+name:  regtrees
+title: Regression trees
+jrs:   '1.1'
+
+
+
+items:
+    - name: ghostplot
+      type: Image
+      width: 900
+      height: 1
+      renderFun: .ghostplot
+
+    - name: predPlot
+      type: Image
+      width: 900
+      height: 700
+      renderFun: .plot
+      visible: false
+...
