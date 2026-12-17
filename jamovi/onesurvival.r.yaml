@@ -24,6 +24,11 @@ items:
     - name: tablestyle_medians
       type: Html
 
+    - name: warning_message
+      type: Html
+      visible: false
+      
+      
     - name: tablestyle_boot
       type: Html
       clearWith:
