@@ -1,0 +1,75 @@
+---
+name:  classtrees
+title: Classification Trees
+menuGroup: Core Modelling
+version: '1.0.0'
+jas: '1.2'
+
+options:
+    - name: data
+      type: Data
+
+    - name: outcome
+      title: Dependent Variable
+      type: Variable
+      suggested: [ ordinal, nominal  ]
+      permitted: [ factor ]
+      
+    - name: predictors
+      title: Independent Variable(s)
+      type: Variables
+      suggested: [ continuous, ordinal, nominal ]
+      permitted: [ numeric,factor ]
+
+    - name: terminal_type
+      title: Terminal Nodes Type
+      type: List
+      options:
+        - title: Barplot
+          name:  barplot
+        - title: Simple
+          name:  simple
+      default: barplot
+
+    - name: pruning_strategy
+      title: Pruning strategy
+      type: List
+      options:
+        - title: Bonferroni Pre-pruning (FWER) 
+          name:  fwer
+        - title: Benjamini-Hochberg Post-pruning (FDR)
+          name:  fdr
+      default: fwer
+      
+      
+    - name: show_pval
+      title: Show P-values
+      type: Bool
+      default: false 
+      
+    - name: show_id
+      title: Show IDs
+      type: Bool
+      default: false 
+      
+    - name: font_size
+      title: Font size
+      type: Number
+      default: 16
+      hidden: true
+      
+    - name: nd_num
+      type: Integer
+      default: 1
+      hidden: true
+      
+    - name: sig_level
+      type: Number
+      default: 0.05
+      hidden: true
+      
+    - name: qstar
+      type: Number
+      default: 0.05
+      hidden: true
+...

@@ -1,0 +1,141 @@
+---
+name:  coxph
+title: Cox Proportional Hazards Model
+jrs:   '1.1'
+
+items:
+    - name: ghostplot
+      type: Image
+      width: 900
+      height: 1
+      renderFun: .ghostplot
+
+
+  
+  
+    - name: residual_plot
+      title: Residual Diagnosis
+      type: Image
+      width: 900
+      height: 700
+      renderFun: .residual_plot
+      visible: (residual_plot_yn)
+      clearWith:
+        - time
+        - status
+        - refl
+        - factors
+        - covariates
+        - modelTerms
+        - refSpecs
+        - ties
+        - surv_ci_type
+        - plotSpecs
+        - fit_int_yn
+        - collapseyn
+        - legend_pos
+        - font_size
+
+ 
+      
+    - name:  tablestyle_summ
+      type:  Html
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+        - method
+        
+    - name: km_plot
+      title: Kaplan-Meier Survival Curve of Time-to_event Outcome
+      type: Image
+      width: 400
+      height: 300
+      renderFun: .km_plot
+      visible: true
+      clearWith:
+        - time
+        - status
+        - refl
+        - factors
+        - covariates
+        - modelTerms
+        - refSpecs
+        - ties
+        - surv_ci_type
+        - plotSpecs
+        - fit_int_yn
+        - collapseyn
+        - legend_pos
+        - font_size     
+      
+      
+    - name:  tablestyle_test_1
+      type:  Html
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+        - method
+    - name:  tablestyle_test_2
+      type:  Html
+      visible: (add_anova)
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+        - method
+        
+    - name:  tablestyle_test_4
+      type:  Html
+      visible: (add_model_sum)
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+
+    - name:  tablestyle_test_3
+      type:  Html
+      visible: (add_eq)
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - intercept_yn
+        - miss_yn
+      
+    - name:  tablestyle_test_5
+      type:  Html
+      visible: (prediction_yn)
+      clearWith:
+        - dep
+        - factors
+        - modelTerms
+        - refSpecs
+        - predictionSpecs
+        - interval_type
+      
+    - name: predPlot
+      title: Prediction Visualisation
+      type: Image
+      width: 900
+      height: 700
+      renderFun: .plot
+      visible: false
+
+
+
+...
