@@ -582,6 +582,110 @@ module.exports = {
     },
     
     // =========================================================================
+    // 2b_quinquies. DYNAMIC STEPPER (Target False Discovery Rate) - Single Line
+    // =========================================================================
+    qstar_inputs_creating: function(ui, event) {
+        if (!ui.qstar_inputs) return;
+        let $element = ui.qstar_inputs.$el;
+
+        let htmlContent = `
+            <style>
+                .qstar-panel { 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
+                    box-sizing: border-box; margin-bottom: 10px; 
+                }
+                .qstar-main-label {
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
+                }
+                .qstar-row { 
+                    display: flex; align-items: center; gap: 6px;
+                }
+                
+                /* Stepper container & buttons */
+                .qstar-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
+                }
+                .qstar-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
+                }
+                .qstar-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .qstar-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .qstar-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .qstar-val { 
+                    font-size: 11px; font-weight: bold; color: #333; 
+                    width: 46px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 20px;
+                }
+            </style>
+            <div class="qstar-panel">
+                <span class="qstar-main-label">Target False Discovery Rate (q*):</span>
+        `;
+
+        const controls = [
+            { name: 'qstar', id: 'qstar1', min: 0.005, max: 0.25, step: 0.005, def: 0.05, fix: 3 }
+        ];
+
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                htmlContent += `
+                    <div class="qstar-row">
+                        <div class="qstar-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="qstar-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="qstar-val">${initVal.toFixed(s.fix)}</span>
+                            <button type="button" id="${s.id}-plus" class="qstar-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Bind events
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                const factor = Math.pow(10, s.fix);
+
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let rawVal = Math.round((currentVal + delta) * factor) / factor;
+                    let newVal = Math.min(s.max, Math.max(s.min, rawVal));
+                    
+                    $element.find(`#${s.id}-display`).text(newVal.toFixed(s.fix));
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
+                });
+            }
+        });
+    },
+    
+    
+    // =========================================================================
     // 2c. DYNAMIC SLIDERS (Smooth Span)
     // =========================================================================
     smooth_container_creating: function(ui, event) {
@@ -1422,6 +1526,10 @@ module.exports = {
         module.exports.renderPredictionPanel(ui, this);
     },
     
+    coxPredictionControl_creating: function(ui, event) {
+        module.exports.renderCoxPredictionPanel(ui, this);
+    },
+    
     refLevelsControl_creating: function(ui, event) {
         module.exports.renderRefLevelsPanel(ui, this);
     },
@@ -1430,8 +1538,13 @@ module.exports = {
         module.exports.renderPlotPanel(ui, this);
     },
 
+    coxPlotControl_creating: function(ui, event) {
+        module.exports.renderCoxPlotPanel(ui, this);
+    },
+
     factors_changed: function(ui, event) {
         const validVars = ui.factors.getValue() || [];
+        const isCox = Boolean(ui.coxPredictionControl && ui.coxPredictionControl.$el);
 
         // --- STEP A: Sync Interaction Matrix Formula Terms ---
         let terms = ui.modelTerms.getValue() || [];
@@ -1459,14 +1572,15 @@ module.exports = {
 
             let needsPruneFlush = false;
             Object.keys(currentSpecs).forEach(k => {
+                if (isCox && k === 'time') return; // Preserve Time input in Cox PH
                 if (!validVars.includes(k)) {
                     delete currentSpecs[k];
                     needsPruneFlush = true;
                 }
             });
 
-            if (needsPruneFlush || validVars.length === 0) {
-                const nextSpecs = validVars.length === 0 ? '{}' : JSON.stringify(currentSpecs);
+            if (needsPruneFlush || (!isCox && validVars.length === 0)) {
+                const nextSpecs = Object.keys(currentSpecs).length === 0 ? '{}' : JSON.stringify(currentSpecs);
                 setTimeout(() => {
                     ui.predictionSpecs.setValue(nextSpecs);
                 }, 0);
@@ -1474,10 +1588,12 @@ module.exports = {
         }
 
         // --- STEP C: Refresh Visual Panels Natively ---
-        module.exports.renderMatrix(ui);
-        module.exports.renderPredictionPanel(ui, this);
-        module.exports.renderRefLevelsPanel(ui, this);
-        module.exports.renderPlotPanel(ui, this);
+        if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
+        if (ui.predictionControl && ui.predictionControl.$el) module.exports.renderPredictionPanel(ui, this);
+        if (ui.coxPredictionControl && ui.coxPredictionControl.$el) module.exports.renderCoxPredictionPanel(ui, this);
+        if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.renderRefLevelsPanel(ui, this);
+        if (ui.plotControl && ui.plotControl.$el) module.exports.renderPlotPanel(ui, this);
+        if (ui.coxPlotControl && ui.coxPlotControl.$el) module.exports.renderCoxPlotPanel(ui, this);
     },
 
     fitCardToPanel: function($container) {
@@ -1867,6 +1983,261 @@ module.exports = {
         ui.predictionSpecs.setValue(JSON.stringify(currentSpecs));
     },
     
+
+    // =========================================================================
+    // 7B. COX PH TIME-TO-EVENT PREDICTIONS PANEL
+    // =========================================================================
+    renderCoxPredictionPanel: function(ui, context) {
+        let $container = ui.coxPredictionControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (!ui.predictionSpecs) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold;">Error: 'predictionSpecs' option is missing from your .a.yaml!</div>`);
+            return;
+        }
+
+        const escapeAttr = (val) => String(val ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+        const buildTimeRowHtml = (currentSpecs) => {
+            const rawTime = (currentSpecs.time !== undefined && !Array.isArray(currentSpecs.time))
+                ? currentSpecs.time
+                : (Array.isArray(currentSpecs.time) ? currentSpecs.time.join(', ') : "");
+
+            return `
+                <div class="prediction-row prediction-time-row" style="display: flex; align-items: center; background: #f0f6ff; padding: 6px 8px; border: 1px solid #b8d4f5; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                    <span style="font-size: 12px; font-weight: bold; color: #004085; width: 85px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="Time">Time</span>
+                    <div style="display: flex; flex: 1; min-width: 0; align-items: center;">
+                        <input type="text" 
+                               class="predict-input basic-text-box" 
+                               data-var="time" 
+                               value="${escapeAttr(rawTime)}" 
+                               placeholder="(Auto: Median)" 
+                               style="width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #9ec5fe; border-radius: 4px; font-size: 12px; height: 24px; background: white; color: #333;">
+                    </div>
+                </div>
+            `;
+        };
+
+        const bindPanelEvents = () => {
+            $container.find('.predict-input').on('input change', function() {
+                const varName = this.getAttribute('data-var');
+                const targetVal = this.value.trim();
+                module.exports.updateCoxSpecValue(ui, varName, targetVal);
+            });
+
+            $container.find('.predict-level-pill').on('click', function() {
+                const varName = this.getAttribute('data-var');
+                const levelVal = this.getAttribute('data-level');
+                module.exports.toggleCoxPredictLevel(ui, context, varName, levelVal);
+            });
+        };
+
+        let currentSpecs = {};
+        try {
+            const rawSpecs = ui.predictionSpecs.getValue();
+            if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+        } catch(e) {
+            currentSpecs = {};
+        }
+
+        if (variables.length === 0) {
+            let emptyHtml = `
+                <div style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                    <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+                        ${buildTimeRowHtml(currentSpecs)}
+                        <div style="padding: 10px; border: 1px dashed #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center; font-size: 12px;">
+                            Add variables to the 'Independent Variables(s)' box to configure covariate prediction values.
+                        </div>
+                    </div>
+                </div>
+            `;
+            $container.html(emptyHtml);
+            module.exports.fitCardToPanel($container);
+            bindPanelEvents();
+            return;
+        }
+
+        if (!context || typeof context.requestData !== 'function') {
+            return;
+        }
+
+        context.requestData('columns', { columns: variables, properties: ['name', 'measureType'] })
+            .then(data => {
+                const colMap = {};
+                if (Array.isArray(data.columns)) {
+                    data.columns.forEach(c => {
+                        if (c && c.name) colMap[c.name] = c;
+                    });
+                } else if (data.columns && typeof data.columns === 'object') {
+                    Object.assign(colMap, data.columns);
+                }
+
+                const catVariables = variables.filter(v => {
+                    const col = colMap[v];
+                    if (!col) return false;
+                    const mType = String(col.measureType || '').toLowerCase();
+                    return mType === 'nominal' || mType === 'ordinal';
+                });
+
+                const levelPromises = catVariables.map(v =>
+                    context.requestData('column', { columnName: v, properties: ['levels'] })
+                        .then(colData => ({ name: v, levels: (colData && colData.levels) || [] }))
+                        .catch(() => ({ name: v, levels: [] }))
+                );
+
+                Promise.all(levelPromises).then(results => {
+                    const levelsMap = {};
+                    results.forEach(({ name, levels: rawLevels }) => {
+                        levelsMap[name] = rawLevels.map(lvl => {
+                            if (typeof lvl === 'object' && lvl !== null) {
+                                return lvl.label !== undefined ? lvl.label : lvl.value;
+                            }
+                            return lvl;
+                        });
+                    });
+
+                    let latestSpecs = {};
+                    try {
+                        const rawSpecs = ui.predictionSpecs.getValue();
+                        if (rawSpecs) latestSpecs = JSON.parse(rawSpecs);
+                    } catch(e) {
+                        latestSpecs = {};
+                    }
+
+                    let html = `
+                        <div style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                            <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+                                ${buildTimeRowHtml(latestSpecs)}
+                    `;
+
+                    variables.forEach(v => {
+                        const isCategorical = Object.prototype.hasOwnProperty.call(levelsMap, v);
+
+                        if (isCategorical) {
+                            const levels = levelsMap[v];
+                            let selectedArr = [];
+                            if (Array.isArray(latestSpecs[v])) {
+                                selectedArr = latestSpecs[v].map(String);
+                            } else if (latestSpecs[v] !== undefined && latestSpecs[v] !== "") {
+                                selectedArr = [String(latestSpecs[v])];
+                            }
+
+                            let pillsHtml = levels.map(lvl => {
+                                const isSelected = selectedArr.includes(String(lvl));
+                                const pillStyle = isSelected
+                                    ? 'background-color: #007bff; color: white; border-color: #0069d9;'
+                                    : 'background-color: #f8f9fa; color: #333; border-color: #ccc;';
+
+                                return `
+                                    <button type="button" 
+                                            class="predict-level-pill" 
+                                            data-var="${escapeAttr(v)}" 
+                                            data-level="${escapeAttr(lvl)}" 
+                                            style="border: 1px solid; padding: 3px 7px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.1s; ${pillStyle}">
+                                        ${isSelected ? `✓ ${lvl}` : lvl}
+                                    </button>
+                                `;
+                            }).join('');
+
+                            const statusHint = selectedArr.length === 0
+                                ? `<span style="font-size: 11px; color: #888; font-style: italic;">(Auto: Mode)</span>`
+                                : ``;
+
+                            html += `
+                                <div class="prediction-row" style="display: flex; align-items: flex-start; background: white; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                    <span style="font-size: 12px; font-weight: bold; color: #444; width: 85px; flex-shrink: 0; padding-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeAttr(v)}">${v}</span>
+                                    <div style="display: flex; flex: 1; min-width: 0; flex-wrap: wrap; align-items: center; gap: 5px;">
+                                        ${pillsHtml}
+                                        ${statusHint}
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            let displayVal = (latestSpecs[v] !== undefined && !Array.isArray(latestSpecs[v])) ? latestSpecs[v] : "";
+                            html += `
+                                <div class="prediction-row" style="display: flex; align-items: center; background: white; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                    <span style="font-size: 12px; font-weight: bold; color: #444; width: 85px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeAttr(v)}">${v}</span>
+                                    <div style="display: flex; flex: 1; min-width: 0; align-items: center;">
+                                        <input type="text" 
+                                               class="predict-input basic-text-box" 
+                                               data-var="${escapeAttr(v)}" 
+                                               value="${escapeAttr(displayVal)}" 
+                                               placeholder="(Auto: Mean)" 
+                                               style="width: 100%; box-sizing: border-box; padding: 4px 8px; border: 1px solid #ccc; border-radius: 4px; font-size: 12px; height: 24px; background: white; color: #333;">
+                                    </div>
+                                </div>
+                            `;
+                        }
+                    });
+
+                    html += `</div></div>`;
+                    $container.html(html);
+                    module.exports.fitCardToPanel($container);
+                    bindPanelEvents();
+                });
+            });
+    },
+
+    toggleCoxPredictLevel: function(ui, context, varName, levelVal) {
+        if (!ui.predictionSpecs) return;
+        let currentSpecs = {};
+        try {
+            const rawSpecs = ui.predictionSpecs.getValue();
+            if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+        } catch(e) { currentSpecs = {}; }
+
+        let currentList = [];
+        if (Array.isArray(currentSpecs[varName])) {
+            currentList = currentSpecs[varName].map(String);
+        } else if (currentSpecs[varName] !== undefined && currentSpecs[varName] !== "") {
+            currentList = [String(currentSpecs[varName])];
+        }
+
+        const idx = currentList.indexOf(String(levelVal));
+        if (idx > -1) {
+            currentList.splice(idx, 1);
+        } else {
+            currentList.push(String(levelVal));
+        }
+
+        if (currentList.length === 0) {
+            delete currentSpecs[varName];
+        } else {
+            currentSpecs[varName] = currentList;
+        }
+
+        const activeVars = ui.factors.getValue() || [];
+        Object.keys(currentSpecs).forEach(k => {
+            if (k !== 'time' && !activeVars.includes(k)) delete currentSpecs[k];
+        });
+
+        ui.predictionSpecs.setValue(JSON.stringify(currentSpecs));
+        module.exports.renderCoxPredictionPanel(ui, context);
+    },
+
+    updateCoxSpecValue: function(ui, varName, value) {
+        if (!ui.predictionSpecs) return;
+        let currentSpecs = {};
+        try {
+            const rawSpecs = ui.predictionSpecs.getValue();
+            if (rawSpecs) currentSpecs = JSON.parse(rawSpecs);
+        } catch(e) { currentSpecs = {}; }
+
+        if (value === "") { 
+            delete currentSpecs[varName]; 
+        } else { 
+            currentSpecs[varName] = value; 
+        }
+
+        const activeVars = ui.factors.getValue() || [];
+        Object.keys(currentSpecs).forEach(k => {
+            if (k !== 'time' && !activeVars.includes(k)) delete currentSpecs[k];
+        });
+
+        ui.predictionSpecs.setValue(JSON.stringify(currentSpecs));
+    },
+    
+    
     // =========================================================================
     // 8. REGRESSION PANEL ENGINE C: REFERENCE LEVELS PANEL
     // =========================================================================
@@ -2243,6 +2614,185 @@ module.exports = {
     },
 
 
+
+    // =========================================================================
+    // 9B. COX PH VISUALIZATION BUILDER (Time on X-Axis, Split Variables Only)
+    // =========================================================================
+    renderCoxPlotPanel: function(ui, context) {
+        let $container = ui.coxPlotControl.$el;
+        const variables = ui.factors.getValue() || [];
+
+        if (!ui.plotSpecs) {
+            $container.html(`<div style="padding: 15px; border: 1px solid #ffcccc; color: #990000; border-radius: 4px; text-align: center; font-weight: bold;">Error: 'plotSpecs' option is missing from your .a.yaml!</div>`);
+            return;
+        }
+
+        const escapeAttr = (val) => String(val ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+        // Read & prune existing plotSpecs against active variables (no xVar needed)
+        let specs = { xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    specs.xRange = parsed.xRange || "";
+                    specs.splitVars = (parsed.splitVars && typeof parsed.splitVars === 'object') ? parsed.splitVars : {};
+                }
+            }
+        } catch(e) {}
+
+        let needsSync = false;
+        Object.keys(specs.splitVars).forEach(k => {
+            if (!variables.includes(k)) {
+                delete specs.splitVars[k];
+                needsSync = true;
+            }
+        });
+
+        if (needsSync) {
+            ui.plotSpecs.setValue(JSON.stringify(specs));
+        }
+        if (ui.hasPredPlot) {
+            ui.hasPredPlot.setValue(true);
+        }
+
+        if (variables.length === 0) {
+            $container.html(`
+                <div style="width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid #ccc; background: #fafafa; border-radius: 4px; color: #666; font-style: italic; text-align: center; font-size: 12px;">
+                    Plotting overall baseline survival curve over time.<br>Add variables to 'Independent Variable(s)' to split curves by group.
+                </div>
+            `);
+            module.exports.fitCardToPanel($container);
+            return;
+        }
+
+        if (!context || typeof context.requestData !== 'function') {
+            return;
+        }
+
+        context.requestData('columns', { columns: variables, properties: ['name', 'measureType'] })
+            .then(data => {
+                const colMap = {};
+                if (Array.isArray(data.columns)) {
+                    data.columns.forEach(c => {
+                        if (c && c.name) colMap[c.name] = c;
+                    });
+                } else if (data.columns && typeof data.columns === 'object') {
+                    Object.assign(colMap, data.columns);
+                }
+
+                let html = `
+                    <div style="width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid #dcdcdc; background-color: #f9f9f9; border-radius: 6px; font-family: sans-serif;">
+                        <div style="display: flex; flex-direction: column; gap: 8px; background: white; padding: 8px 10px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box;">
+                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                                <span style="font-size: 11px; font-weight: bold; color: #555;">Split / Group Survival Curves By (Optional):</span>
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                `;
+
+                variables.forEach(v => {
+                    const isActive = Object.prototype.hasOwnProperty.call(specs.splitVars, v);
+                    const col = colMap[v];
+                    const isCat = col && ['nominal', 'ordinal'].includes(String(col.measureType || '').toLowerCase());
+                    const badge = isCat ? 'Levels' : 'Quantiles';
+
+                    const btnStyle = isActive
+                        ? 'background-color: #007bff; color: white; border-color: #0069d9;'
+                        : 'background-color: #f8f9fa; color: #333; border-color: #ccc;';
+
+                    html += `
+                        <button type="button"
+                                class="cox-plot-split-pill"
+                                data-var="${escapeAttr(v)}"
+                                style="border: 1px solid; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600; transition: all 0.1s; ${btnStyle}">
+                            ${isActive ? `✓ ${v}` : `+ ${v}`} <span style="opacity: 0.75; font-weight: normal;">(${badge})</span>
+                        </button>
+                    `;
+                });
+
+                html += `</div>`;
+
+                // Custom value overrides for active continuous split variables
+                const activeSplitKeys = Object.keys(specs.splitVars);
+                activeSplitKeys.forEach(sv => {
+                    const col = colMap[sv];
+                    const isCat = col && ['nominal', 'ordinal'].includes(String(col.measureType || '').toLowerCase());
+
+                    if (isCat) {
+                        html += `
+                            <div style="display: flex; align-items: center; justify-content: space-between; background: #f4f8fb; padding: 5px 8px; border: 1px solid #d0e2f2; border-radius: 4px; gap: 8px;">
+                                <span style="font-size: 11px; font-weight: bold; color: #333; min-width: 100px;">${sv}</span>
+                                <span style="font-size: 11px; color: #555; font-style: italic;">Split across all factor levels</span>
+                            </div>
+                        `;
+                    } else {
+                        const customVal = specs.splitVars[sv] || "";
+                        html += `
+                            <div style="display: flex; align-items: center; justify-content: space-between; background: #f4f8fb; padding: 5px 8px; border: 1px solid #d0e2f2; border-radius: 4px; gap: 8px; width: 100%; box-sizing: border-box;">
+                                <span style="font-size: 11px; font-weight: bold; color: #333; width: 75px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeAttr(sv)}">${sv}</span>
+                                <input type="text"
+                                       class="cox-plot-split-input basic-text-box"
+                                       data-var="${escapeAttr(sv)}"
+                                       value="${escapeAttr(customVal)}"
+                                       placeholder="Auto: Q1, Q2, Q3 (or e.g. 50, 70)"
+                                       style="flex: 1; min-width: 0; width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; font-size: 11px; height: 22px; background: white; color: #333;">
+                            </div>
+                        `;
+                    }
+                });
+
+                html += `</div></div></div>`;
+                $container.html(html);
+                module.exports.fitCardToPanel($container);
+
+                // --- REALTIME EVENT MONITORS ---
+                $container.find('.cox-plot-split-pill').on('click', function() {
+                    const varName = this.getAttribute('data-var');
+                    module.exports.toggleCoxPlotSplitVar(ui, context, varName);
+                });
+
+                $container.find('.cox-plot-split-input').on('input change', function() {
+                    const varName = this.getAttribute('data-var');
+                    const val = this.value.trim();
+                    module.exports.updateCoxPlotSplitVal(ui, varName, val);
+                });
+            });
+    },
+
+    toggleCoxPlotSplitVar: function(ui, context, varName) {
+        if (!ui.plotSpecs) return;
+        let specs = { xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) specs = Object.assign(specs, JSON.parse(raw));
+        } catch(e) {}
+
+        if (!specs.splitVars) specs.splitVars = {};
+        if (Object.prototype.hasOwnProperty.call(specs.splitVars, varName)) {
+            delete specs.splitVars[varName];
+        } else {
+            specs.splitVars[varName] = "";
+        }
+
+        ui.plotSpecs.setValue(JSON.stringify(specs));
+        module.exports.renderCoxPlotPanel(ui, context);
+    },
+
+    updateCoxPlotSplitVal: function(ui, varName, val) {
+        if (!ui.plotSpecs) return;
+        let specs = { xRange: "", splitVars: {} };
+        try {
+            const raw = ui.plotSpecs.getValue();
+            if (raw) specs = Object.assign(specs, JSON.parse(raw));
+        } catch(e) {}
+
+        if (!specs.splitVars) specs.splitVars = {};
+        specs.splitVars[varName] = val;
+
+        ui.plotSpecs.setValue(JSON.stringify(specs));
+    },
+    
+    
     // =========================================================================
     // SHARED STYLES & RENDERER FOR POWER & SAMPLE SIZE PANELS
     // =========================================================================
@@ -2449,15 +2999,18 @@ module.exports = {
         // Safely trigger Regression renders if their containers exist in the current UI
         if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.renderMatrix(ui);
         if (ui.predictionControl && ui.predictionControl.$el) module.exports.renderPredictionPanel(ui, this);
+        if (ui.coxPredictionControl && ui.coxPredictionControl.$el) module.exports.renderCoxPredictionPanel(ui, this);
         if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.renderRefLevelsPanel(ui, this);
         if (ui.plotControl && ui.plotControl.$el) module.exports.renderPlotPanel(ui, this);
+        if (ui.coxPlotControl && ui.coxPlotControl.$el) module.exports.renderCoxPlotPanel(ui, this);
         
         window.addEventListener('resize', () => {
             if (ui.tableControl && ui.tableControl.$el) module.exports.fitCardToPanel(ui.tableControl.$el);
             if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.fitCardToPanel(ui.interactionsControl.$el);
             if (ui.predictionControl && ui.predictionControl.$el) module.exports.fitCardToPanel(ui.predictionControl.$el);
-            if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
+            if (ui.coxPredictionControl && ui.coxPredictionControl.$el) module.exports.fitCardToPanel(ui.coxPredictionControl.$el);            if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
             if (ui.plotControl && ui.plotControl.$el) module.exports.fitCardToPanel(ui.plotControl.$el);
+            if (ui.coxPlotControl && ui.coxPlotControl.$el) module.exports.fitCardToPanel(ui.coxPlotControl.$el);
         });
     }
 };
