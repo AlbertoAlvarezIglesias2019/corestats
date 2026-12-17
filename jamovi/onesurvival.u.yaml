@@ -24,7 +24,12 @@ children:
             isTarget: true
           - type: LevelSelector
             name: refl
-            
+      - type: TargetLayoutBox
+        children:
+          - type: VariablesListBox
+            name: panel_by
+            maxItemCount: 1
+            isTarget: true           
 
             
   - type: LayoutBox
