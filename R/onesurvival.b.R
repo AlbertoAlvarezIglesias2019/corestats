@@ -17,6 +17,7 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         private$.boot_cache <- NULL
         private$.boot_key   <- NULL
         self$results$km_plot$setVisible(FALSE)
+        self$results$warning_message$setVisible(FALSE)
         self$results$tablestyle_boot$setVisible(FALSE)
         self$results$boot_plot_null$setVisible(FALSE)
         self$results$boot_plot_interval$setVisible(FALSE)
@@ -28,9 +29,16 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       # 1. Extract column names and build data.table
       time_var   <- self$options$time
       status_var <- self$options$status
+      panel_var  <- self$options$panel_by
+      has_panel  <- !is.null(panel_var) && nzchar(as.character(panel_var))
       
-      dasu <- data.table::as.data.table(self$data[, c(time_var, status_var), drop = FALSE])
+      cols_to_extract <- unique(c(time_var, status_var, if (has_panel) panel_var))
+      dasu <- data.table::as.data.table(self$data[, cols_to_extract, drop = FALSE])
       dasu[[time_var]] <- jmvcore::toNumeric(dasu[[time_var]])
+      
+      if (has_panel) {
+        dasu[[panel_var]] <- as.factor(dasu[[panel_var]])
+      }
       
       # Ensure status is numeric/logical for survival::Surv() if passed as a factor
       if (is.factor(dasu[[status_var]])) {
@@ -44,11 +52,17 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       }
       
       # 2. Map UI option values to rcs_km_analysis() arguments
-      mt <- ifelse(
-        is.null(self$options$miss_text) || self$options$miss_text == "",
-        "Mis",
+      mt <- if (is.null(self$options$miss_text) || !nzchar(self$options$miss_text)) {
+        "Mis"
+      } else {
         self$options$miss_text
-      )
+      }
+      
+      pate <- if (is.null(self$options$panelby_text) || !nzchar(self$options$panelby_text)) {
+        panel_var
+      } else {
+        self$options$panelby_text
+      }
       
       conf_type_val <- if (!is.null(self$options$conf_type) && self$options$conf_type == "loglog") {
         "log-log"
@@ -78,7 +92,8 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         data         = dasu,
         time         = time_var,
         status       = status_var,
-        group        = NULL,
+        group_by     = NULL,
+        panel_by     = panel_var,
         conf_level   = as.numeric(self$options$conf_level) / 100,
         conf_type    = conf_type_val,
         nd_num       = as.numeric(self$options$nd_num),
@@ -86,6 +101,7 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         miss_yn      = isTRUE(self$options$miss_yn),
         testyn       = FALSE,
         miss_text    = mt,
+        panelby_text = pate,
         conf_int     = isTRUE(self$options$conf_int),
         censor_marks = isTRUE(self$options$censor_marks),
         median_line  = isTRUE(self$options$median_line),
@@ -110,6 +126,22 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       ### Creates the output (Bootstrap with Persistent Result State)
       ###################################
       if (isTRUE(self$options$boot_yn)) {
+        if (has_panel) {
+          self$results$warning_message$setVisible(TRUE)
+          self$results$warning_message$setContent(
+            sprintf(
+              paste0(
+                "<p style='color: #D35400; font-size: 1.25em; font-weight: bold;'>",
+                "Note: Bootstrap median survival is computed across the full dataset and ignores the '%s' panel variable.",
+                "</p>"
+              ),
+              pate
+            )
+          )
+        } else {
+          self$results$warning_message$setVisible(FALSE)
+        }
+        
         self$results$tablestyle_boot$setVisible(TRUE)
         self$results$boot_plot_null$setVisible(isTRUE(self$options$testyn_test) && isTRUE(self$options$boot_nullplot_yn))
         self$results$boot_plot_interval$setVisible(isTRUE(self$options$boot_intervalplot_yn))
@@ -155,6 +187,7 @@ onesurvivalClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         self$results$boot_plot_null$setState(call_boot$plot_null)
         self$results$boot_plot_interval$setState(call_boot$plot_interval)
       } else {
+        self$results$warning_message$setVisible(FALSE)
         self$results$tablestyle_boot$setState(NULL)
         self$results$tablestyle_boot$setVisible(FALSE)
         self$results$boot_plot_null$setVisible(FALSE)
