@@ -80,6 +80,19 @@ twopropClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         } else {self$results$warning_message$setVisible(FALSE)}
         
         
+        # Non-fatal warning: bootstrap skipped in matrix mode
+        if (self$options$input_mode == "use_matrix" && self$options$boot_yn) {
+          self$results$warning_message$setContent(
+            paste(
+              "<p style='color: #D35400; font-size: 1.2em; font-weight: bold;'>",
+              "Bootstrap is not available when using summarised data and was skipped.",
+              "</p>"
+            )
+          )
+          self$results$warning_message$setVisible(TRUE)
+        }
+        
+        
         # 4. Construct data.table dynamically
         if (self$options$input_mode == "use_matrix") {
           dasu1 <- data.frame(Response = c(rep("Event",summ_p1_x),rep("No Event",summ_p1_n - summ_p1_x)),
@@ -116,12 +129,13 @@ twopropClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                                          nh_normal = as.numeric(self$options$nh_normal),
                                          alt_normal = self$options$alt_normal,
                                          yatc = self$options$yatc,
-                                         nd_num = as.numeric(self$options$nd_num),
+                                         nd_cat = as.numeric(self$options$nd_cat),
                                          font_size = as.numeric(self$options$font_size),
                                          miss_yn = self$options$miss_yn,
                                          meth = self$options$meth,
                                          testyn_normal = self$options$testyn_normal,
-                                         miss_text = mt) 
+                                         miss_text = mt,
+                                         output = self$options$output) 
         
         tbl1 <- as.character(call_ttest$table_summ)
         tbl2 <- as.character(call_ttest$table_infe)
@@ -144,11 +158,12 @@ twopropClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                                         conf_boot = as.numeric(self$options$conf_level)/100,
                                         nh_normal = as.numeric(self$options$nh_normal),
                                         alt_boot = self$options$alt_normal,
-                                        nd_num = as.numeric(self$options$nd_num),
+                                        nd_cat = as.numeric(self$options$nd_cat),
                                         font_size = as.numeric(self$options$font_size),
                                         testyn_boot = self$options$testyn_normal,
                                         boot_nullplot_yn = self$options$boot_nullplot_yn,
-                                        boot_intervalplot_yn = self$options$boot_intervalplot_yn) 
+                                        boot_intervalplot_yn = self$options$boot_intervalplot_yn,
+                                        output = self$options$output) 
           
           tbl <- as.character(call_boot$table)
           wrapper_div_style <- "width: 185%; max-width: 1400px; overflow-x: auto;"
