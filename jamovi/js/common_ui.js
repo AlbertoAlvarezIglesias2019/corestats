@@ -140,113 +140,6 @@ module.exports = {
         });
     },
 
-    // =========================================================================
-    // 2b. DYNAMIC STEPPERS (Decimals) - Single Line Layout
-    // =========================================================================
-    decimal_inputs_creating: function(ui, event) {
-        if (!ui.decimal_inputs) return;
-        let $element = ui.decimal_inputs.$el;
-
-        // Flexbox styles to put the title and steppers on one horizontal line
-        let htmlContent = `
-            <style>
-                .dec-panel { 
-                    display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px;
-                    padding: 4px 0; font-family: inherit; width: 100%; 
-                    box-sizing: border-box; margin-bottom: 10px; 
-                }
-                .dec-main-label {
-                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
-                }
-                .dec-row { 
-                    display: flex; align-items: center; gap: 5px;
-                }
-                .dec-label { 
-                    font-size: 12px; font-weight: normal; color: #333; flex-shrink: 0; 
-                }
-                
-                /* Stepper container & buttons */
-                .dec-stepper {
-                    display: inline-flex; align-items: center;
-                    border: 1px solid #cbd5e1; border-radius: 4px;
-                    overflow: hidden; background: #fff;
-                }
-                .dec-btn {
-                    background: #f8fafc; border: none; color: #334155;
-                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
-                    display: flex; align-items: center; justify-content: center;
-                    cursor: pointer; padding: 0; line-height: 1;
-                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
-                }
-                .dec-btn:hover:not(:disabled) {
-                    background: #185adb; color: #fff;
-                }
-                .dec-btn:active:not(:disabled) {
-                    background: #0f44ab;
-                }
-                .dec-btn:disabled {
-                    opacity: 0.4; cursor: not-allowed;
-                }
-                .dec-val { 
-                    font-size: 11px; font-weight: bold; color: #333; 
-                    width: 20px; text-align: center; flex-shrink: 0;
-                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
-                    line-height: 20px;
-                }
-            </style>
-            <div class="dec-panel">
-                <span class="dec-main-label">Decimals:</span>
-        `;
-
-        const controls = [
-            { name: 'nd_num',      id: 'dec1', label: 'Numerical',   min: 0, max: 5, step: 1, def: 1, fix: 0 },
-            { name: 'nd_cat',      id: 'dec2', label: 'Categorical', min: 0, max: 5, step: 1, def: 1, fix: 0 },
-            { name: 'nd_betas',    id: 'dec3', label: 'β',       min: 0, max: 5, step: 1, def: 2, fix: 0 },
-            { name: 'nd_expbetas', id: 'dec4', label: 'exp(β)', min: 0, max: 5, step: 1, def: 2, fix: 0 }
-        ];
-
-        controls.forEach(s => {
-            if (ui[s.name]) {
-                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
-                htmlContent += `
-                    <div class="dec-row">
-                        <span class="dec-label">${s.label}</span>
-                        <div class="dec-stepper" id="${s.id}-control" data-name="${s.name}">
-                            <button type="button" id="${s.id}-minus" class="dec-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
-                            <span id="${s.id}-display" class="dec-val">${initVal.toFixed(s.fix)}</span>
-                            <button type="button" id="${s.id}-plus" class="dec-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
-                        </div>
-                    </div>`;
-            }
-        });
-
-        htmlContent += `</div>`;
-        $element.html(htmlContent);
-
-        // Bind events
-        controls.forEach(s => {
-            if (ui[s.name]) {
-                const updateValue = (delta) => {
-                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
-                    let newVal = Math.min(s.max, Math.max(s.min, currentVal + delta));
-                    
-                    $element.find(`#${s.id}-display`).text(newVal.toFixed(s.fix));
-                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
-                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
-                    
-                    ui[s.name].setValue(newVal);
-                };
-
-                $element.find(`#${s.id}-minus`).on('click', function() {
-                    updateValue(-s.step);
-                });
-
-                $element.find(`#${s.id}-plus`).on('click', function() {
-                    updateValue(s.step);
-                });
-            }
-        });
-    },
 
     // =========================================================================
     // 2b_bis. DYNAMIC STEPPERS (Decimals) - Aligned Two-Row Grid Layout
@@ -444,6 +337,108 @@ module.exports = {
                             <button type="button" id="${s.id}-minus" class="tol-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
                             <span id="${s.id}-display" class="tol-val">${initVal.toFixed(s.fix)}%</span>
                             <button type="button" id="${s.id}-plus" class="tol-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
+                        </div>
+                    </div>`;
+            }
+        });
+
+        htmlContent += `</div>`;
+        $element.html(htmlContent);
+
+        // Bind events
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                const updateValue = (delta) => {
+                    let currentVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                    let rawVal = Math.round((currentVal + delta) * 10) / 10;
+                    let newVal = Math.min(s.max, Math.max(s.min, rawVal));
+                    
+                    $element.find(`#${s.id}-display`).text(`${newVal.toFixed(s.fix)}%`);
+                    $element.find(`#${s.id}-minus`).prop('disabled', newVal <= s.min);
+                    $element.find(`#${s.id}-plus`).prop('disabled', newVal >= s.max);
+                    
+                    ui[s.name].setValue(newVal);
+                };
+
+                $element.find(`#${s.id}-minus`).on('click', function() {
+                    updateValue(-s.step);
+                });
+
+                $element.find(`#${s.id}-plus`).on('click', function() {
+                    updateValue(s.step);
+                });
+            }
+        });
+    },
+    
+
+    // =========================================================================
+    // DYNAMIC STEPPER (Confidence Level) - Single Line Layout
+    // =========================================================================
+    conf_inputs_creating: function(ui, event) {
+        if (!ui.conf_inputs) return;
+        let $element = ui.conf_inputs.$el;
+
+        let htmlContent = `
+            <style>
+                .conf-panel { 
+                    display: flex; align-items: center; gap: 10px;
+                    padding: 4px 0; font-family: inherit; width: 100%; 
+                    box-sizing: border-box; margin-bottom: 10px; 
+                }
+                .conf-main-label {
+                    font-size: 12px; font-weight: 600; color: #333; flex-shrink: 0; margin-left: 0;
+                }
+                .conf-row { 
+                    display: flex; align-items: center; gap: 6px;
+                }
+                
+                /* Stepper container & buttons */
+                .conf-stepper {
+                    display: inline-flex; align-items: center;
+                    border: 1px solid #cbd5e1; border-radius: 4px;
+                    overflow: hidden; background: #fff;
+                }
+                .conf-btn {
+                    background: #f8fafc; border: none; color: #334155;
+                    font-size: 12px; font-weight: bold; width: 20px; height: 20px;
+                    display: flex; align-items: center; justify-content: center;
+                    cursor: pointer; padding: 0; line-height: 1;
+                    user-select: none; transition: background-color 0.15s ease, color 0.15s ease;
+                }
+                .conf-btn:hover:not(:disabled) {
+                    background: #185adb; color: #fff;
+                }
+                .conf-btn:active:not(:disabled) {
+                    background: #0f44ab;
+                }
+                .conf-btn:disabled {
+                    opacity: 0.4; cursor: not-allowed;
+                }
+                .conf-val { 
+                    font-size: 11px; font-weight: bold; color: #333; 
+                    width: 42px; text-align: center; flex-shrink: 0;
+                    border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0;
+                    line-height: 20px;
+                }
+            </style>
+            <div class="conf-panel">
+                <span class="conf-main-label">Confidence Level (%):</span>
+        `;
+
+        const controls = [
+            { name: 'conf_level', id: 'conf1', min: 50, max: 99.5, step: 0.5, def: 95, fix: 1 }
+        ];
+
+        controls.forEach(s => {
+            if (ui[s.name]) {
+                let initVal = (ui[s.name].value() !== null) ? parseFloat(ui[s.name].value()) : s.def;
+                htmlContent += `
+                    <div class="conf-row">
+                        <div class="conf-stepper" id="${s.id}-control" data-name="${s.name}">
+                            <button type="button" id="${s.id}-minus" class="conf-btn" ${initVal <= s.min ? 'disabled' : ''}>-</button>
+                            <span id="${s.id}-display" class="conf-val">${initVal.toFixed(s.fix)}%</span>
+                            <button type="button" id="${s.id}-plus" class="conf-btn" ${initVal >= s.max ? 'disabled' : ''}>+</button>
                         </div>
                     </div>`;
             }
