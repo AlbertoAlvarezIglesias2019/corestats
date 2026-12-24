@@ -1,31 +1,40 @@
 #' @title Two-sample Proportions Test
 #'
 #' @description
-#' Performs a two-sample proportions test using the normal approximation (equivalent to a Chi-squared test) and formats the output into professional HTML tables.
+#' Performs a two-sample proportions test using either the unpooled Wald method,
+#' base R's `prop.test()` (score test when `nh_normal == 0`), or the
+#' Farrington–Manning score method (when `nh_normal != 0`), and formats the
+#' output into professional HTML tables.
 #'
 #' @param data A data frame or data.table containing the variables for the analysis.
 #' @param variable The name of the outcome variable (as a string). This should be a factor or a variable with two levels, where the first level is considered the event of interest.
 #' @param by The name of the grouping variable (as a string). This must be a factor with exactly two levels.
 #' @param conf_normal The confidence level for the interval, as a decimal (e.g., `0.95` for a 95% confidence interval).
 #' @param alt_normal A string specifying the alternative hypothesis, one of `"two.sided"`, `"less"`, or `"greater"`.
-#' @param yatc A logical value (`TRUE`/`FALSE`) indicating whether to apply Yates' continuity correction.
-#' @param nd_num The number of decimal places for rounding the output (formerly `nd`).
+#' @param yatc A logical value (`TRUE`/`FALSE`) indicating whether to apply Yates' continuity correction (applied when `meth = "score"` and `nh_normal == 0`).
+#' @param nd_cat The number of decimal places for rounding the output. When `output = "proportions"`, proportion estimates, differences, SEs, and CIs use `nd_cat + 2` decimal places.
 #' @param font_size The font size for the output tables (in pixels).
 #' @param miss_yn A logical value (`TRUE`/`FALSE`). If `TRUE`, missing values are counted and displayed in the descriptive table; otherwise, they are omitted (formerly `imis`).
+#' @param meth Method for the confidence interval and test: `"asymptotic"` (Wald) or `"score"`.
 #' @param testyn_normal A logical value (`TRUE`/`FALSE`). If `TRUE`, the inference table with test statistics and P-value is included in the output.
+#' @param miss_text Column header label for missing counts (default is `"Mis"`).
+#' @param nh_normal Null hypothesis value for the difference in proportions (`p1 - p2`), default is `0`.
+#' @param output A character string specifying whether to display results as `"proportions"` or `"percentages"` (default is `"proportions"`).
 #'
 #' @details
-#' This function uses `prop.test()` from base R to perform the statistical test. The data is prepared using `data.table` operations, subsetting based on the `by` variable, and handling missing values.
+#' This function uses `wald_prop_diff_ci()` when `meth = "asymptotic"`. When
+#' `meth = "score"`, it uses base R's `prop.test()` if `nh_normal == 0` and
+#' `fm_score_prop_diff()` (Farrington–Manning) if `nh_normal != 0`.
 #'
 #' The function produces two HTML tables formatted using `kableExtra`:
-#' - **Descriptive Statistics Table**: Summarizes the sample sizes ($N$), missing values ($Mis$), and proportions ($\% (n)$) for each of the two groups.
-#' - **Test for Two Proportions Table**: Provides the difference in proportions, confidence interval, $\chi^2$ statistic, degrees of freedom, and P-value.
+#' - **Descriptive Statistics Table**: Summarizes the sample sizes ($N$), missing values ($Mis$), and proportions/percentages overall and for each of the two groups.
+#' - **Test for Two Proportions Table**: Provides the difference in proportions, confidence interval, test statistic ($Z$ for Wald; $\chi^2$ and `df` for Score), and P-value.
 #'
 #' @return A list containing two `kableExtra` HTML table objects:
 #'   - `table_summ`: An HTML object representing the descriptive statistics table.
 #'   - `table_infe`: An HTML object representing the test for two proportions table.
 #'
-#' @seealso [prop.test()], [data.table::data.table()], [kableExtra::kable_styling()]
+#' @seealso [prop.test()], [wald_prop_diff_ci()], [fm_score_prop_diff()], [data.table::data.table()], [kableExtra::kable_styling()]
 #'
 #' @examples
 #' # A simple, runnable example
@@ -37,7 +46,7 @@
 #'   group = sample(factor(c("A", "A", "A", "A", "A", "B", "B", "B", "B", "B")), size = 20, replace = TRUE)
 #' )
 #'
-#' # Run the function with sample parameters
+#' # Run the function with sample parameters (proportions default)
 #' results <- rcs_twoprop_normal(
 #'   data = dummy_data,
 #'   variable = "outcome",
@@ -46,10 +55,11 @@
 #'   alt_normal = "two.sided",
 #'   nh_normal = 0.1,
 #'   yatc = TRUE,
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
 #'   miss_yn = FALSE,
-#'   testyn_normal = TRUE
+#'   testyn_normal = TRUE,
+#'   output = "proportions"
 #' )
 #'
 #' # Access the returned tables
@@ -65,11 +75,12 @@
 #'   conf_normal = 0.95,
 #'   alt_normal = "two.sided",
 #'   yatc = TRUE,
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
 #'   miss_yn = FALSE,
 #'   meth = "asymptotic",
-#'   testyn_normal = TRUE
+#'   testyn_normal = TRUE,
+#'   output = "percentages"
 #' ) 
 #' 
 #' rcs_twoprop_normal(
@@ -79,7 +90,7 @@
 #'   conf_normal = 0.95,
 #'   alt_normal = "two.sided",
 #'   yatc = TRUE,
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
 #'   miss_yn = FALSE,
 #'   meth = "score",
@@ -87,16 +98,24 @@
 #' ) 
 #' @export
 rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc,
-                               nd_num, font_size, miss_yn = FALSE, meth = "asymptotic", testyn_normal = FALSE,
-                               miss_text = "Mis", nh_normal = 0
-                               ) {
+                               nd_cat, font_size, miss_yn = FALSE, meth = "asymptotic", testyn_normal = FALSE,
+                               miss_text = "Mis", nh_normal = 0,
+                               output = c("proportions", "percentages")) {
+  
+  output <- match.arg(output)
+  is_pct <- output == "percentages"
+  is_score <- meth != "asymptotic"
+  use_fm <- is_score && (nh_normal != 0)
+  scale_val <- if (is_pct) 100 else 1
+  pct_sign <- if (is_pct) "%" else ""
+  nd_prop <- if (is_pct) nd_cat else nd_cat + 2
   
   # --- 1. PREPARE DATA AND RUN TEST USING data.table ---
   
   dt <- data.table::as.data.table(data)
   
   dt_work <- data.table::data.table(outcome = dt[[variable]],
-                        group = dt[[by]])
+                                    group = dt[[by]])
   
   misgroup <- sum(is.na(dt_work$group))
   dt_work <- dt_work[!is.na(group)]
@@ -131,11 +150,18 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
   n1 <- summary_df[group == group_levels[1], n]
   n2 <- summary_df[group == group_levels[2], n]
   
-  # Calculate and format descriptive statistics.
+  # Calculate and format descriptive statistics (by group)
   cc <- summary_df$x
-  pp <- round(summary_df$x / summary_df$n * 100, nd_num)
-  pp <- paste(pp, "%", sep = "")
-  esti <- paste(pp, " (", cc, ")", sep = "")
+  pp <- ndformat(summary_df$x / summary_df$n * scale_val, nd_prop)
+  pp <- paste0(pp, pct_sign)
+  esti <- paste0(pp, " (", cc, ")")
+  
+  # Calculate and format overall descriptive statistics
+  cc_ov <- x1 + x2
+  n_valid_ov <- n1 + n2
+  mm_ov <- sum(summary_df$m)
+  pp_ov <- paste0(ndformat(cc_ov / n_valid_ov * scale_val, nd_prop), pct_sign)
+  esti_ov <- paste0(pp_ov, " (", cc_ov, ")")
   
   # Get counts for N and missing values.
   nn <- summary_df$n
@@ -143,26 +169,19 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
   
   # Correct N if missing values are not to be included in the count.
   if (!miss_yn) nn <- nn - mm
+  nn_ov <- sum(nn)
   
-  # Run the test
-  fit <- prop.test(c(x1, x2), c(n1, n2), conf.level = conf_normal, alternative = alt_normal, correct = yatc)
-  
-  # Calculate and format the confidence interval.
-  diff <- paste(ndformat((fit$estimate[1] - fit$estimate[2]) * 100, nd_num), "%", sep = "")
-  out <- paste(ndformat(fit$conf.int * 100, nd_num), "%", sep = "")
-  out <- paste(out, collapse = ", ")
-  ci <- paste("(", out, ")", sep = "")
-  
-  if (meth == "asymptotic") {
+  if (!is_score) {
+    # Wald (asymptotic)
     ffiitt <- wald_prop_diff_ci(x1, n1, x2, n2, conf.level = conf_normal, alternative = alt_normal, nh_normal = nh_normal)
-    out <- paste(ndformat(c(ffiitt$Lower_CI, ffiitt$Upper_CI) * 100, nd_num), "%", sep = "")
+    diff <- paste0(ndformat(ffiitt$Estimate * scale_val, nd_prop), pct_sign)
+    out <- paste0(ndformat(c(ffiitt$Lower_CI, ffiitt$Upper_CI) * scale_val, nd_prop), pct_sign)
     out <- paste(out, collapse = ", ")
-    ci <- paste("(", out, ")", sep = "")
-    ssee <- paste(ndformat(ffiitt$SE * 100, nd_num), "%", sep = "")
+    ci <- paste0("(", out, ")")
+    ssee <- paste0(ndformat(ffiitt$SE * scale_val, nd_prop), pct_sign)
     
-    # Update Z-statistic and p-value incorporating nh_normal
     z_val <- ffiitt$Z_Statistic
-    tt <- round(z_val, 2)
+    tt <- ndformat(z_val, nd_cat)
     pv <- switch(alt_normal,
                  "greater" = pnorm(z_val, lower.tail = FALSE),
                  "less" = pnorm(z_val, lower.tail = TRUE),
@@ -170,26 +189,48 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
     )
     pval <- pvformat(pv)
     
-  } else {
+  } else if (!use_fm) {
+    # Score with nh_normal == 0: base R prop.test()
+    fit <- withCallingHandlers(
+      prop.test(c(x1, x2), c(n1, n2), conf.level = conf_normal, alternative = alt_normal, correct = yatc),
+      warning = function(w) {
+        if (grepl("Chi-squared approximation may be incorrect", conditionMessage(w))) {
+          invokeRestart("muffleWarning")
+        }
+      }
+    )
+    diff <- paste0(ndformat((fit$estimate[1] - fit$estimate[2]) * scale_val, nd_prop), pct_sign)
+    out <- paste0(ndformat(fit$conf.int * scale_val, nd_prop), pct_sign)
+    ci <- paste0("(", paste(out, collapse = ", "), ")")
     ssee <- NA
-    defr <- fit$parameter
-    tt <- round(sqrt(fit$statistic), 2)
-    pv <- fit$p.value
-    pval <- pvformat(pv)
+    defr <- as.numeric(fit$parameter)
+    chisq_val <- ndformat(as.numeric(fit$statistic), nd_cat)
+    pval <- pvformat(fit$p.value)
+    
+  } else {
+    # Score with nh_normal != 0: Farrington–Manning score test
+    fm <- fm_score_prop_diff(
+      x1 = x1, n1 = n1, x2 = x2, n2 = n2,
+      conf.level = conf_normal,
+      alternative = alt_normal,
+      nh_normal = nh_normal
+    )
+    diff <- paste0(ndformat(fm$Estimate * scale_val, nd_prop), pct_sign)
+    out <- paste0(ndformat(c(fm$Lower_CI, fm$Upper_CI) * scale_val, nd_prop), pct_sign)
+    ci <- paste0("(", paste(out, collapse = ", "), ")")
+    ssee <- NA
+    defr <- fm$df
+    chisq_val <- ndformat(fm$ChiSq, nd_cat)
+    pval <- pvformat(fm$p.value)
   }
-  
-  # Calculate DF and test statistic
-  #defr <- fit$parameter
-  #tt <- round(sqrt(fit$statistic), 2)
-  
-  # Format the p-value with boundary conditions.
-  #pv <- fit$p.value
-  #pval <- pvformat(pv)
   
   # --- 2. BUILD THE SUMMARY TABLE DATA AND HTML STRINGS ---
   
   dframe <- data.frame(
     Variable = refl,
+    N_ov = nn_ov,
+    Mis_ov = mm_ov,
+    Mean_ov = esti_ov,
     N1 = nn[1],
     Mis1 = mm[1],
     Mean1 = esti[1],
@@ -199,15 +240,19 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
   )
   row.names(dframe) <- NULL
   
+  stat_col <- if (is_pct) "% (n)" else "p (n)"
   col_headers_html <- c(
-    variable, "N", miss_text, "% (n)", "N", miss_text, "% (n)"
+    variable,
+    "N", miss_text, stat_col,
+    "N", miss_text, stat_col,
+    "N", miss_text, stat_col
   )
   
-  header_vector <- setNames(c(1, 3, 3), c(" ", group_levels[1], group_levels[2]))
+  header_vector <- setNames(c(1, 3, 3, 3), c(" ", "Overall", group_levels[1], group_levels[2]))
   if (!miss_yn) {
-    dframe <- dframe[, !grepl(miss_text, names(dframe))]
+    dframe <- dframe[, !grepl("^Mis", names(dframe))]
     col_headers_html <- col_headers_html[!col_headers_html %in% miss_text]
-    header_vector <- setNames(c(1, 2, 2), c(" ", group_levels[1], group_levels[2]))
+    header_vector <- setNames(c(1, 2, 2, 2), c(" ", "Overall", group_levels[1], group_levels[2]))
   }
   
   caption_html <- paste(
@@ -241,12 +286,12 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
       extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
     ) |>
     kableExtra::column_spec(
-      column = c(1, 3 + aa, 5 + 2 * aa), 
-      border_right = "3px solid #666" 
+      column = c(1, 3 + aa, 5 + 2 * aa, 7 + 3 * aa),
+      border_right = "3px solid #666"
     ) |>
     kableExtra::column_spec(
-      column = 1, 
-      border_left = "3px solid #666" 
+      column = 1,
+      border_left = "3px solid #666"
     ) |>
     kableExtra::column_spec(
       column = 1,
@@ -260,36 +305,39 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
     kableExtra::row_spec(
       row = 1,
       extra_css = "border-bottom: 2px solid #666; border-top: 1px solid #ddd;"
-    ) 
+    )
   
-  # --- 4. BUILD THE Inference DATA AND HTML STRINGS ---
+  # --- 4. BUILD THE INFERENCE DATA AND HTML STRINGS ---
   
-  dframe <- data.frame(
-    Variable = refl,
-    diff = diff,
-    Se = ssee,
-    Ci = ci,
-    Tt = tt,
-    Pval = pval
+  dlist <- list(Variable = refl, diff = diff)
+  col_headers_html <- c(variable, "Diff")
+  
+  if (!is_score) {
+    dlist$Se <- ssee
+    col_headers_html <- c(col_headers_html, "SE Diff")
+  }
+  
+  dlist$Ci <- ci
+  col_headers_html <- c(
+    col_headers_html,
+    paste0(conf_normal * 100, "% CI for p<sub>1</sub> - p<sub>2</sub><sup>1</sup>")
   )
+  
+  if (testyn_normal) {
+    if (is_score) {
+      dlist$ChiSq <- chisq_val
+      dlist$df <- defr
+      col_headers_html <- c(col_headers_html, "&chi;<sup>2</sup>", "df")
+    } else {
+      dlist$Tt <- tt
+      col_headers_html <- c(col_headers_html, "Z")
+    }
+    dlist$Pval <- pval
+    col_headers_html <- c(col_headers_html, "P-value<sup>2</sup>")
+  }
+  
+  dframe <- as.data.frame(dlist, stringsAsFactors = FALSE)
   row.names(dframe) <- NULL
-  
-  col_headers_html <- c(variable,"Diff", "SE Diff", 
-                        paste(conf_normal * 100, "% CI for p<sub>1</sub> - p<sub>2</sub><sup>1</sup>", sep = ""),
-                        "Z",
-                        "P-value<sup>2</sup>"
-  )
-  
-  if (!testyn_normal) {
-    dframe$Pval <- NULL
-    dframe$Tt <- NULL
-    col_headers_html <- col_headers_html[!col_headers_html %in% c("Z", "P-value<sup>2</sup>")]
-  }
-  
-  if (meth != "asymptotic") {
-    dframe$Se <- NULL
-    col_headers_html <- col_headers_html[!col_headers_html %in% "SE Diff"]
-  }
   
   caption_html <- paste(
     "<p style='text-align: left; margin-left: 0; font-size: ",
@@ -298,26 +346,30 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
     sep = ""
   )
   
-  ffnn1 <- if (meth == "asymptotic") "Interval method: Wald" else "Interval method: Score"
+  ffnn1 <- if (!is_score) {
+    "Interval method: Wald"
+  } else if (!use_fm) {
+    "Interval method: Score"
+  } else {
+    "Interval method: Farrington-Manning score"
+  }
   
   if (testyn_normal) {
     fn1 <- ffnn1
+    test_label <- if (!is_score || !use_fm) "Normal approximation" else "Farrington-Manning score test"
     fn2 <- switch(alt_normal,
-                  "greater" = paste0("Normal approximation; H<sub>1</sub>:p<sub>1</sub> - p<sub>2</sub>&gt; ", nh_normal),
-                  "less" = paste0("Normal approximation; H<sub>1</sub>:p<sub>1</sub> - p<sub>2</sub>&lt; ", nh_normal),
-                  "two.sided" = paste0("Normal approximation; H<sub>1</sub>:p<sub>1</sub> - p<sub>2</sub>&ne; ", nh_normal)   
-                  )
-    temp <- if (yatc) "with Yates correction" else ""
-    if (temp != "") {
-      fn2 <- paste(fn2, "; (", temp, ")", sep = "")
-    }    
-    fn1 <- paste("<i>", fn1, "<i>", sep = "")
-    fn2 <- paste("<i>", fn2, "<i>", sep = "")
+                  "greater" = paste0(test_label, "; H<sub>1</sub>: p<sub>1</sub> - p<sub>2</sub> &gt; ", nh_normal),
+                  "less" = paste0(test_label, "; H<sub>1</sub>: p<sub>1</sub> - p<sub>2</sub> &lt; ", nh_normal),
+                  "two.sided" = paste0(test_label, "; H<sub>1</sub>: p<sub>1</sub> - p<sub>2</sub> &ne; ", nh_normal)
+    )
+    if (is_score && !use_fm && yatc) {
+      fn2 <- paste0(fn2, "; (with Yates correction)")
+    }
+    fn1 <- paste0("<i>", fn1, "</i>")
+    fn2 <- paste0("<i>", fn2, "</i>")
     footnotes_html <- c(fn1, fn2)
   } else {
-    fn1 <- ffnn1
-    fn1 <- paste("<i>", fn1, "<i>", sep = "")
-    footnotes_html <- fn1
+    footnotes_html <- paste0("<i>", ffnn1, "</i>")
   }
   
   # --- 5. BUILD THE KABLEEXTRA TABLE ---
@@ -340,7 +392,7 @@ rcs_twoprop_normal <- function(data, variable, by, conf_normal, alt_normal, yatc
       border_left = "1px solid #ddd",
       border_right = "1px solid #ddd",
       extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
-    )|>
+    ) |>
     kableExtra::column_spec(
       column = 1,
       bold = TRUE
