@@ -48,6 +48,11 @@ children:
     children:
       - type: CheckBox
         name: miss_yn
+      - type: LayoutBox
+        margin: small
+        children:
+          - type: ComboBox
+            name: output
       - type: CustomControl
         name: decimal_inputs
   # Confidence Interval (Stacked vertically, control inline)
