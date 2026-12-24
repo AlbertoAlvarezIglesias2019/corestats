@@ -48,8 +48,11 @@ jobs:
           mkdir -p /tmp/runtime-runner
           chmod 700 /tmp/runtime-runner
           export XDG_RUNTIME_DIR=/tmp/runtime-runner
-          Rscript -e 'try(jmvtools::install(".", home = "flatpak"), silent = FALSE); if (length(list.files(".", pattern = "\\.jmo$")) == 0) stop("No .jmo file was created")'
-
+          echo "--- Checking installer.js line 164 ---"
+          sed -n '150,175p' /home/runner/work/_temp/Library/jmvtools/node_modules/jamovi-compiler/installer.js
+          echo "--- Running jmvtools::install ---"
+          Rscript -e 'jmvtools::install(".", home = "flatpak")'
+    
       - name: Upload Linux .jmo artifact
         uses: actions/upload-artifact@v4
         with:
