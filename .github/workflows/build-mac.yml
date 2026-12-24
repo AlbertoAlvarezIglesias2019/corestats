@@ -30,7 +30,7 @@ jobs:
 
       - name: Build .jmo module
         run: |
-          Rscript -e 'jmvtools::build(".")'
+          Rscript -e 'jmvtools::install(".", home = "/Applications/jamovi.app")'
 
       - name: Upload macOS .jmo artifact
         uses: actions/upload-artifact@v4
