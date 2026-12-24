@@ -13,113 +13,173 @@ options:
         - use_variables
         - use_matrix
       default: use_variables
-      
-      
+      description:
+          R: >
+            `use_variables` (default) to analyse a variable from the dataset, or
+            `use_matrix` to analyse summarised event and trial counts.
+
     - name: data
       type: Data
+      description:
+          R: the data as a data frame.
 
     - name: variable
       title: Outcome
       type: Variable
       suggested: [ ordinal, nominal ]
       permitted: [ factor ]
-      
+      description:
+          R: a string naming the outcome variable from `data` (must be a factor).
+
     - name: refl
-      title: Event
+      title: Event level
       type: Level
       variable: (variable)
-      
-    - name: nd_num
+      description:
+          R: >
+            the level of `variable` to treat as the event of interest.
+
+    - name: nd_cat
       type: Integer
       default: 1
-      hidden: true   
-      
-    - name: miss_yn
-      title: Include Missing
-      type: Bool
-      default: false  
-      
+      hidden: true
+      description:
+          R: >
+            number of decimal places for percentages and test statistics
+            (default: 1). When `output = "proportions"`, proportion estimates,
+            standard errors, and confidence intervals use `nd_cat + 2` decimals.
 
-    - name: font_size # <-- This is the name R will use
+    - name: miss_yn
+      title: Include missing values
+      type: Bool
+      default: false
+      description:
+          R: >
+            `TRUE` or `FALSE` (default), include missing values in the total
+            count (`N`) and display a missing-count column.
+
+    - name: font_size
       type: Number
       default: 20
       hidden: true
 
-      
     - name: testyn_normal
       title: Perform hypothesis test
       type: Bool
-      default: false 
-      
+      default: false
+      description:
+          R: >
+            `TRUE` or `FALSE` (default), include the test statistic and p-value
+            in the output table (for methods that support them).
+
     - name: conf_level
       type: Number
       default: 95
-      hidden: true  
-      
+      hidden: true
+
     - name: nh_normal
       title: Hypothesised proportion
       type: Number
-      default: 0  
-      
+      default: 0.5
+      description:
+          R: >
+            the null hypothesis proportion (must be strictly between 0 and 1;
+            default: 0.5).
+
+    - name: output
+      title: Display as
+      type: List
+      options:
+        - title: Proportions
+          name: proportions
+        - title: Percentages
+          name: percentages
+      default: proportions
+      description:
+          R: >
+            whether to display estimates, standard errors, and confidence intervals
+            as `proportions` (default) or `percentages`.
+
     - name: alt_normal
       title: Alternative hypothesis
       type: List
       options:
-        - title: Greater
-          name:  greater
-        - title: Less
-          name:  less
+        - title: Greater than
+          name: greater
+        - title: Less than
+          name: less
         - title: Two-sided
-          name:  two.sided
+          name: two.sided
       default: two.sided
-      
+      description:
+          R: >
+            the direction of the alternative hypothesis: `'two.sided'` (default),
+            `'greater'`, or `'less'`.
+
     - name: meth
       title: Confidence interval method
       type: List
       options:
         - title: Exact
-          name:  exact
+          name: exact
         - title: Agresti-Coull
-          name:  ac
+          name: ac
         - title: Wald
-          name:  asymptotic
-        - title: Wilson
-          name:  wilson
+          name: asymptotic
+        - title: Wilson score
+          name: wilson
       default: asymptotic
+      description:
+          R: >
+            the method used to compute the confidence interval: `'asymptotic'`
+            (Wald, default), `'exact'`, `'ac'` (Agresti-Coull), or `'wilson'`
+            (Wilson score).
 
     - name: summ_p_x
       title: Number of events
       type: Number
-      default: 10  
+      default: 10
       hidden: true
-      
+
     - name: summ_p_n
       title: Number of trials
       type: Number
-      default: 100  
+      default: 100
       hidden: true
-
 
     - name: boot_yn
       title: Calculate bootstrap interval
       type: Bool
-      default: false 
-      
+      default: false
+      description:
+          R: >
+            `TRUE` or `FALSE` (default), compute and display a bootstrap
+            confidence interval table (not available in matrix mode).
 
-      
     - name: boot_nullplot_yn
       title: Plot bootstrap null distribution
       type: Bool
-      default: false 
-      
-      
+      default: false
+      description:
+          R: >
+            `TRUE` or `FALSE` (default), display a plot of the bootstrap null
+            distribution.
+
     - name: boot_intervalplot_yn
       title: Visualise bootstrap interval
       type: Bool
       default: false
-      
+      description:
+          R: >
+            `TRUE` or `FALSE` (default), display a plot visualising the
+            bootstrap confidence interval.
+
     - name: miss_text
-      title: Missing Values Label
+      title: Missing values label
       type: String
       hidden: true
+      description:
+          R: >
+            custom column header label for the missing-value count when
+            `miss_yn = TRUE` (defaults to `"Mis"` if empty).
 ...
