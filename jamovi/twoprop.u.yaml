@@ -57,6 +57,11 @@ children:
     children:
       - type: CheckBox
         name: miss_yn
+      - type: LayoutBox
+        margin: small
+        children:
+          - type: ComboBox
+            name: output
       - type: CustomControl
         name: decimal_inputs
   # Confidence Interval (Stacked vertically, control inline)
@@ -84,7 +89,7 @@ children:
             name: testyn_normal
           - type: CheckBox
             name: yatc
-            enable: (testyn_normal)
+            enable: (testyn_normal && meth:score && nh_normal:0)
           - type: LayoutBox
             style: inline
             children:
