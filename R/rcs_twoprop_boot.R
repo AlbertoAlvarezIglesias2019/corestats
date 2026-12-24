@@ -10,12 +10,15 @@
 #' @param conf_boot A numeric value specifying the confidence level for the interval (e.g., 0.95).
 #' @param alt_boot A character string specifying the alternative hypothesis direction. Can be "two-sided", "two.sided", "greater", or "less".
 #' @param nh_normal The hypothesized difference between the two proportions under the null hypothesis (default is `0`).
-#' @param nd_num An integer specifying the number of decimal places for the confidence interval.
-#' @param nd An integer specifying the number of decimal places (alternative alias to `nd_num`).
+#' @param nd_cat An integer specifying the number of decimal places for the confidence interval.
+#'   When `output = "proportions"`, proportion differences and CIs use `nd_cat + 2` decimal places.
+#' @param nd An integer specifying the number of decimal places (alternative alias to `nd_cat`).
 #' @param font_size An integer to set the font size of the table.
 #' @param testyn_boot A logical value; if `TRUE`, a p-value column is included in the output table.
 #' @param boot_nullplot_yn A logical value; if `TRUE`, generates and returns the null distribution plot.
 #' @param boot_intervalplot_yn A logical value; if `TRUE`, generates and returns the bootstrap interval plot.
+#' @param output A character string specifying whether to display results as `"proportions"`
+#'   or `"percentages"` (default is `"proportions"`).
 #'
 #' @return A `list` containing three elements: `table`, which is a `kableExtra` HTML table object,
 #'   `plot_null`, a ggplot object for the null distribution plot, and `plot_interval`, a ggplot
@@ -28,16 +31,17 @@
 #'   group = sample(factor(c("A", "A", "A", "A", "A", "B", "B", "B", "B", "B")), size = 20, replace = TRUE)
 #' )
 #'
-#' # Run the function with sample parameters
+#' # Run the function with sample parameters (proportions default)
 #' results <- rcs_twoprop_boot(
 #'   data = dummy_data,
 #'   variable = "outcome",
 #'   by = "group",
 #'   conf_boot = 0.95,
 #'   alt_boot = "two.sided",
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
-#'   testyn_boot = TRUE
+#'   testyn_boot = TRUE,
+#'   output = "proportions"
 #' )
 #'
 #' rcs_twoprop_boot(
@@ -46,9 +50,10 @@
 #'   by = "group",
 #'   conf_boot = 0.95,
 #'   alt_boot = "two.sided",
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
-#'   testyn_boot = TRUE
+#'   testyn_boot = TRUE,
+#'   output = "percentages"
 #' ) 
 #' 
 #' rcs_twoprop_boot(
@@ -57,14 +62,21 @@
 #'   by = "group",
 #'   conf_boot = 0.95,
 #'   alt_boot = "two.sided",
-#'   nd_num = 2,
+#'   nd_cat = 2,
 #'   font_size = 14,
 #'   testyn_boot = TRUE
 #' ) 
 #'
 #' @export
-rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot,nh_normal = 0, nd_num = 3, font_size = 16, testyn_boot = FALSE,
-                             boot_nullplot_yn = TRUE, boot_intervalplot_yn = TRUE) {
+rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot, nh_normal = 0, nd_cat = 3, font_size = 16, testyn_boot = FALSE,
+                             boot_nullplot_yn = TRUE, boot_intervalplot_yn = TRUE,
+                             output = c("proportions", "percentages")) {
+  
+  output <- match.arg(output)
+  is_pct <- output == "percentages"
+  scale_val <- if (is_pct) 100 else 1
+  pct_sign <- if (is_pct) "%" else ""
+  nd_prop <- if (is_pct) nd_cat else nd_cat + 2
   
   # =========================================================================
   # 1. DATA PREPARATION AND SIMULATION WORKFLOW
@@ -133,7 +145,6 @@ rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot,nh_normal =
     pv <- mean(null_diff >= obs_diff)
   }
   
-
   pvalue <- pvformat(pv)
   
   alpha <- 1 - conf_boot
@@ -141,39 +152,42 @@ rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot,nh_normal =
   if (alt_boot == "greater") {
     ci_lower <- quantile(boot_dist$stat, probs = alpha)
     percentile_ci <- c(ci_lower, 1)
-    percentile_ci_str <- paste0("(", ndformat(ci_lower * 100, nd_num), "%, 100.0%)")
+    upper_bound_str <- if (is_pct) "100.0%" else ndformat(1, nd_prop)
+    percentile_ci_str <- paste0("(", ndformat(ci_lower * scale_val, nd_prop), pct_sign, ", ", upper_bound_str, ")")
   } else if (alt_boot == "less") {
     ci_upper <- quantile(boot_dist$stat, probs = 1 - alpha)
     percentile_ci <- c(-1, ci_upper)
-    percentile_ci_str <- paste0("(-100.0%, ", ndformat(ci_upper * 100, nd_num), "%)")
+    lower_bound_str <- if (is_pct) "-100.0%" else ndformat(-1, nd_prop)
+    percentile_ci_str <- paste0("(", lower_bound_str, ", ", ndformat(ci_upper * scale_val, nd_prop), pct_sign, ")")
   } else { # "two-sided"
     percentile_ci <- quantile(boot_dist$stat, probs = c(alpha / 2, 1 - alpha / 2))
-    percentile_ci_str <- paste0("(", ndformat(percentile_ci[1] * 100, nd_num), "%, ", ndformat(percentile_ci[2] * 100, nd_num), "%)")
+    percentile_ci_str <- paste0("(", ndformat(percentile_ci[1] * scale_val, nd_prop), pct_sign, ", ", ndformat(percentile_ci[2] * scale_val, nd_prop), pct_sign, ")")
   }
   
   # Create ggplot visualizations conditionally
-  # Create ggplot visualizations conditionally
+  x_lab <- if (is_pct) "Statistic (%)" else "Statistic"
+  
   plot_null <- NULL
   if (boot_nullplot_yn) {
-    plot_null <- ggplot2::ggplot(null_dist, ggplot2::aes(x = stat * 100)) +
+    plot_null <- ggplot2::ggplot(null_dist, ggplot2::aes(x = stat * scale_val)) +
       ggplot2::geom_histogram(bins = 15, fill = "gray80", color = "white") +
-      ggplot2::geom_vline(xintercept = d_hat * 100, color = "red", linewidth = 1, linetype = "dashed") +
+      ggplot2::geom_vline(xintercept = d_hat * scale_val, color = "red", linewidth = 1, linetype = "dashed") +
       ggplot2::scale_x_continuous(
         #limits = c(-100, 100),
-        labels = function(x) paste0(x, "%")
+        labels = if (is_pct) function(x) paste0(x, "%") else ggplot2::waiver()
       ) +
-      ggplot2::labs(title = "Null Distribution", x = "Statistic (%)", y = "Count") +
+      ggplot2::labs(title = "Null Distribution", x = x_lab, y = "Count") +
       ggplot2::theme_minimal()
   }
   
   plot_interval <- NULL
   if (boot_intervalplot_yn) {
-    plot_interval <- ggplot2::ggplot(boot_dist, ggplot2::aes(x = stat * 100)) +
+    plot_interval <- ggplot2::ggplot(boot_dist, ggplot2::aes(x = stat * scale_val)) +
       ggplot2::geom_histogram(bins = 15, fill = "gray30", color = "white") +
       ggplot2::annotate(
         "rect", 
-        xmin = percentile_ci[1] * 100, 
-        xmax = percentile_ci[2] * 100, 
+        xmin = percentile_ci[1] * scale_val, 
+        xmax = percentile_ci[2] * scale_val, 
         ymin = 0, 
         ymax = Inf, 
         fill = "#56D6B5", 
@@ -181,23 +195,23 @@ rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot,nh_normal =
       ) +
       ggplot2::scale_x_continuous(
         #limits = c(-100, 100),
-        labels = function(x) paste0(x, "%")
+        labels = if (is_pct) function(x) paste0(x, "%") else ggplot2::waiver()
       ) +
       ggplot2::labs(
         title = "Simulation-Based Bootstrap Distribution",
-        x = "Statistic (%)",
+        x = x_lab,
         y = "count"
       ) +
       ggplot2::theme_minimal()
     
-    ci_lower_pct <- percentile_ci[1] * 100
-    ci_upper_pct <- percentile_ci[2] * 100
+    ci_lower_val <- percentile_ci[1] * scale_val
+    ci_upper_val <- percentile_ci[2] * scale_val
     
-    if (is.finite(ci_lower_pct) && ci_lower_pct > -100) {
-      plot_interval <- plot_interval + ggplot2::geom_vline(xintercept = ci_lower_pct, color = "#2ECC71", linewidth = 1)
+    if (is.finite(ci_lower_val) && ci_lower_val > -scale_val) {
+      plot_interval <- plot_interval + ggplot2::geom_vline(xintercept = ci_lower_val, color = "#2ECC71", linewidth = 1)
     }
-    if (is.finite(ci_upper_pct) && ci_upper_pct < 100) {
-      plot_interval <- plot_interval + ggplot2::geom_vline(xintercept = ci_upper_pct, color = "#2ECC71", linewidth = 1)
+    if (is.finite(ci_upper_val) && ci_upper_val < scale_val) {
+      plot_interval <- plot_interval + ggplot2::geom_vline(xintercept = ci_upper_val, color = "#2ECC71", linewidth = 1)
     }
   }
   
@@ -206,15 +220,15 @@ rcs_twoprop_boot <- function(data, variable, by, conf_boot, alt_boot,nh_normal =
   # =========================================================================
   dframe <- data.frame(
     Variable = success_level,
-    diff = paste0(ndformat(mean(boot_stats) * 100, nd_num) ,"%"),
+    diff = paste0(ndformat(mean(boot_stats) * scale_val, nd_prop), pct_sign),
     Ci = percentile_ci_str,
     Pval = pvalue
   )
   row.names(dframe) <- NULL
   
   col_headers_html <- c(variable,"Bootstap Diff",
-    paste(conf_boot * 100, "% Bootstrap CI for p<sub>1</sub> - p<sub>2</sub><sup>1</sup>", sep = ""),
-    "P-value<sup>2</sup>"
+                        paste(conf_boot * 100, "% Bootstrap CI for p<sub>1</sub> - p<sub>2</sub><sup>1</sup>", sep = ""),
+                        "P-value<sup>2</sup>"
   )
   
   if (!testyn_boot) {
