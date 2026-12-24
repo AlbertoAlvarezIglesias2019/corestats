@@ -40,13 +40,13 @@ options:
       type: Level
       variable: (by)    
       
-    - name: nd_num
+    - name: nd_cat
       type: Integer
       default: 1
       hidden: true   
       
     - name: miss_yn
-      title: Include Missing
+      title: Include missing values
       type: Bool
       default: false  
       
@@ -72,6 +72,20 @@ options:
       type: Number
       default: 0  
       
+    - name: output
+      title: Display as
+      type: List
+      options:
+        - title: Proportions
+          name: proportions
+        - title: Percentages
+          name: percentages
+      default: proportions
+      description:
+          R: >
+            whether to display estimates, standard errors, and confidence intervals
+            as `proportions` (default) or `percentages`.
+            
     - name: alt_normal
       title: Alternative hypothesis
       type: List
@@ -140,5 +154,5 @@ options:
     - name: yatc
       title: Yates' continuity correction
       type: Bool
-      default: true  
+      default: false  
 ...
