@@ -3003,7 +3003,8 @@ module.exports = {
             if (ui.tableControl && ui.tableControl.$el) module.exports.fitCardToPanel(ui.tableControl.$el);
             if (ui.interactionsControl && ui.interactionsControl.$el) module.exports.fitCardToPanel(ui.interactionsControl.$el);
             if (ui.predictionControl && ui.predictionControl.$el) module.exports.fitCardToPanel(ui.predictionControl.$el);
-            if (ui.coxPredictionControl && ui.coxPredictionControl.$el) module.exports.fitCardToPanel(ui.coxPredictionControl.$el);            if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
+            if (ui.coxPredictionControl && ui.coxPredictionControl.$el) module.exports.fitCardToPanel(ui.coxPredictionControl.$el);          
+            if (ui.refLevelsControl && ui.refLevelsControl.$el) module.exports.fitCardToPanel(ui.refLevelsControl.$el);
             if (ui.plotControl && ui.plotControl.$el) module.exports.fitCardToPanel(ui.plotControl.$el);
             if (ui.coxPlotControl && ui.coxPlotControl.$el) module.exports.fitCardToPanel(ui.coxPlotControl.$el);
         });
