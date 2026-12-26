@@ -4,51 +4,79 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
   "coxphClass",
   inherit = coxphBase,
   private = list(
+    .model_cache = NULL,
+    .model_key   = NULL,
+    
+    .hideAllResults = function() {
+      nms <- c(
+        "tablestyle_summ", "tablestyle_test_1", "tablestyle_test_2",
+        "tablestyle_test_3", "tablestyle_test_4", "tablestyle_test_5",
+        "residual_plot", "predPlot", "km_plot"
+      )
+      for (nm in nms) {
+        el <- self$results[[nm]]
+        if (!is.null(el)) el$setVisible(FALSE)
+      }
+    },
+    
+    .insertNotice = function(name, type, msg) {
+      notice <- jmvcore::Notice$new(
+        options = self$options,
+        name = name,
+        type = type
+      )
+      notice$setContent(msg)
+      self$results$insert(1, notice)
+    },
+    
+    .setHtmlTable = function(el, html, style, show = TRUE) {
+      if (is.null(el)) return()
+      if (show && !is.null(html)) {
+        el$setVisible(TRUE)
+        el$setContent(sprintf('<div style="%s">%s</div>', style, as.character(html)))
+      } else {
+        el$setVisible(FALSE)
+      }
+    },
+    
+    .updateImageState = function(el, new_state, show = TRUE) {
+      if (is.null(el)) return()
+      if (show && !is.null(new_state)) {
+        el$setVisible(TRUE)
+        if (!identical(el$state, new_state)) {
+          el$setState(new_state)
+        }
+      } else {
+        el$setVisible(FALSE)
+      }
+    },
+    
     .run = function() {
-      
       timeVar   <- self$options$time
       statusVar <- self$options$status
-      factors   <- self$options$factors
       terms     <- self$options$modelTerms
       
-      hideAllResults <- function() {
-        if (!is.null(self$results$tablestyle_summ))   self$results$tablestyle_summ$setVisible(FALSE)
-        if (!is.null(self$results$tablestyle_test_1)) self$results$tablestyle_test_1$setVisible(FALSE)
-        if (!is.null(self$results$tablestyle_test_2)) self$results$tablestyle_test_2$setVisible(FALSE)
-        if (!is.null(self$results$tablestyle_test_3)) self$results$tablestyle_test_3$setVisible(FALSE)
-        if (!is.null(self$results$tablestyle_test_4)) self$results$tablestyle_test_4$setVisible(FALSE)
-        if (!is.null(self$results$tablestyle_test_5)) self$results$tablestyle_test_5$setVisible(FALSE)
-        if (!is.null(self$results$residual_plot))     self$results$residual_plot$setVisible(FALSE)
-        if (!is.null(self$results$predPlot))          self$results$predPlot$setVisible(FALSE)
-        if (!is.null(self$results$km_plot))          self$results$km_plot$setVisible(FALSE)
-      }
-      
-      if (is.null(timeVar) || is.null(statusVar) || length(terms) == 0) {
-        hideAllResults()
+      if (is.null(timeVar) || is.null(statusVar) || length(terms) == 0L) {
+        private$.hideAllResults()
         return()
       }
       
-      data <- self$data
+      # Subset data once to only the columns needed by the model
+      needed_vars <- unique(c(timeVar, statusVar, unlist(terms)))
+      needed_vars <- needed_vars[needed_vars %in% names(self$data)]
+      data <- self$data[, needed_vars, drop = FALSE]
       
       # ------------------------------------------------------
       # 0A. CHECK TIME VARIABLE (NUMERIC & NON-NEGATIVE)
       # ------------------------------------------------------
       time_vec <- suppressWarnings(as.numeric(as.character(data[[timeVar]])))
       if (all(is.na(time_vec)) || any(time_vec < 0, na.rm = TRUE)) {
-        hideAllResults()
-        
-        timeErrNotice <- jmvcore::Notice$new(
-          options = self$options,
-          name = "timeVarError",
-          type = jmvcore::NoticeType$ERROR
+        private$.hideAllResults()
+        private$.insertNotice(
+          "timeVarError",
+          jmvcore::NoticeType$ERROR,
+          sprintf("The time variable '%s' must be numeric and contain only non-negative values.", timeVar)
         )
-        timeErrNotice$setContent(
-          sprintf(
-            "The time variable '%s' must be numeric and contain only non-negative values.",
-            timeVar
-          )
-        )
-        self$results$insert(1, timeErrNotice)
         return()
       }
       data[[timeVar]] <- time_vec
@@ -66,38 +94,25 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
       }
       
       if (n_status_levels < 2L) {
-        hideAllResults()
-        
-        errNotice <- jmvcore::Notice$new(
-          options = self$options,
-          name = "statusLevelsError",
-          type = jmvcore::NoticeType$ERROR
+        private$.hideAllResults()
+        private$.insertNotice(
+          "statusLevelsError",
+          jmvcore::NoticeType$ERROR,
+          sprintf("The censor/event indicator '%s' must have exactly 2 levels (currently has %d).", statusVar, n_status_levels)
         )
-        errNotice$setContent(
-          sprintf(
-            "The censor/event indicator '%s' must have exactly 2 levels (currently has %d).",
-            statusVar, n_status_levels
-          )
-        )
-        self$results$insert(1, errNotice)
         return()
       }
       
       if (n_status_levels > 2L) {
-        hideAllResults()
-        
-        warnNotice <- jmvcore::Notice$new(
-          options = self$options,
-          name = "statusLevelsWarning",
-          type = jmvcore::NoticeType$WARNING
-        )
-        warnNotice$setContent(
+        private$.hideAllResults()
+        private$.insertNotice(
+          "statusLevelsWarning",
+          jmvcore::NoticeType$WARNING,
           sprintf(
             "The censor/event indicator '%s' has %d levels, but Cox proportional hazards regression requires a binary indicator with only 2 levels (event vs. censored).",
             statusVar, n_status_levels
           )
         )
-        self$results$insert(1, warnNotice)
         return()
       }
       
@@ -135,11 +150,9 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
       }
       
       # ------------------------------------------------------
-      # 2. BUILD RHS FORMULA & FIT COX PH MODEL
+      # 2. BUILD RHS FORMULA & FIT COX PH MODEL (CACHED)
       # ------------------------------------------------------
-      rhsTerms <- sapply(terms, function(term) {
-        jmvcore::composeTerm(term)
-      })
+      rhsTerms   <- vapply(terms, jmvcore::composeTerm, character(1))
       rhsFormula <- stats::as.formula(paste("~", paste(rhsTerms, collapse = " + ")))
       
       ties_method     <- self$options$ties
@@ -150,95 +163,107 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
       nd_betas_val    <- as.integer(self$options$nd_betas)
       nd_expbetas_val <- as.integer(self$options$nd_expbetas)
       font_sz_val     <- as.integer(self$options$font_size)
+      add_anova_flag  <- isTRUE(self$options$add_anova)
+      add_eq_flag     <- isTRUE(self$options$add_eq)
+      add_fit_flag    <- isTRUE(self$options$add_model_sum)
       
-      call_test <- corestats::rcs_coxph_output(
+      model_key <- list(
         data        = data,
         time        = timeVar,
         status      = statusVar,
-        rhs         = rhsFormula,
         event_val   = event_val,
+        rhs         = paste(rhsTerms, collapse = " + "),
+        refs        = refSpecs,
+        ties        = ties_method,
+        ci_type     = hr_ci_type,
+        method      = self$options$method,
+        miss_yn     = isTRUE(self$options$miss_yn),
         nd_num      = nd_num_val,
         nd_betas    = nd_betas_val,
         nd_expbetas = nd_expbetas_val,
         font_size   = font_sz_val,
-        miss_yn     = self$options$miss_yn,
-        miss_text   = "Mis",
-        ss_type     = self$options$method,
-        ci_type     = hr_ci_type,
-        ties        = ties_method
+        add_anova   = add_anova_flag,
+        add_eq      = add_eq_flag,
+        add_fit     = add_fit_flag
       )
       
+      if (!identical(private$.model_key, model_key)) {
+        private$.model_cache <- corestats::rcs_coxph_output(
+          data        = data,
+          time        = timeVar,
+          status      = statusVar,
+          rhs         = rhsFormula,
+          event_val   = event_val,
+          nd_num      = nd_num_val,
+          nd_betas    = nd_betas_val,
+          nd_expbetas = nd_expbetas_val,
+          font_size   = font_sz_val,
+          miss_yn     = self$options$miss_yn,
+          miss_text   = "Mis",
+          ss_type     = self$options$method,
+          ci_type     = hr_ci_type,
+          ties        = ties_method,
+          add_anova   = add_anova_flag,
+          add_eq      = add_eq_flag,
+          add_fit     = add_fit_flag,
+          add_km      = TRUE
+        )
+        private$.model_key <- model_key
+      }
+      
+      call_test <- private$.model_cache
       wrapper_div_style <- "width: 185%; max-width: 1400px; overflow-x: auto;"
       
-      if (!is.null(self$results$tablestyle_summ) && !is.null(call_test$table_summ)) {
-        self$results$tablestyle_summ$setVisible(TRUE)
-        self$results$tablestyle_summ$setContent(
-          sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_test$table_summ))
-        )
-        self$results$km_plot$setVisible(TRUE)
-        self$results$km_plot$setState(call_test$plot_km)
-      }
+      # Core summary + KM plot + main inference table
+      private$.setHtmlTable(self$results$tablestyle_summ,   call_test$table_summ,  wrapper_div_style, !is.null(call_test$table_summ))
+      private$.updateImageState(self$results$km_plot,       call_test$plot_km,     !is.null(call_test$table_summ))
+      private$.setHtmlTable(self$results$tablestyle_test_1, call_test$table_infe,  wrapper_div_style, TRUE)
       
-      self$results$tablestyle_test_1$setVisible(TRUE)
-      self$results$tablestyle_test_1$setContent(
-        sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_test$table_infe))
-      )
+      # Optional tables
+      private$.setHtmlTable(self$results$tablestyle_test_2, call_test$table_anova, wrapper_div_style, add_anova_flag)
+      private$.setHtmlTable(self$results$tablestyle_test_3, call_test$table_eq,    wrapper_div_style, add_eq_flag)
+      private$.setHtmlTable(self$results$tablestyle_test_4, call_test$table_fit,   wrapper_div_style, add_fit_flag)
       
-      # Optional information state updates
-      if (isTRUE(self$options$add_anova) && !is.null(call_test$table_anova)) {
-        self$results$tablestyle_test_2$setVisible(TRUE)
-        self$results$tablestyle_test_2$setContent(
-          sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_test$table_anova))
-        )
-      } else {
-        self$results$tablestyle_test_2$setVisible(FALSE)
-      }
-      
-      if (isTRUE(self$options$add_eq) && !is.null(call_test$table_eq)) {
-        self$results$tablestyle_test_3$setVisible(TRUE)
-        self$results$tablestyle_test_3$setContent(
-          sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_test$table_eq))
-        )
-      } else {
-        self$results$tablestyle_test_3$setVisible(FALSE)
-      }
-      
-      if (isTRUE(self$options$add_model_sum) && !is.null(call_test$table_fit)) {
-        self$results$tablestyle_test_4$setVisible(TRUE)
-        self$results$tablestyle_test_4$setContent(
-          sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_test$table_fit))
-        )
-      } else {
-        self$results$tablestyle_test_4$setVisible(FALSE)
+      # Strip fresh R environments once so identical() works reliably for plot state caching
+      clean_model <- call_test$model_fit
+      if (!is.null(clean_model)) {
+        attr(clean_model$terms, ".Environment") <- baseenv()
+        environment(clean_model$formula) <- baseenv()
       }
       
       # ------------------------------------------------------
-      # 3. DIAGNOSTIC RESIDUAL PLOTS
+      # 3. DIAGNOSTIC RESIDUAL PLOTS (REUSES FITTED MODEL)
       # ------------------------------------------------------
-      if (isTRUE(self$options$residual_plot_yn)) {
-        self$results$residual_plot$setVisible(TRUE)
-        self$results$residual_plot$setState(list(
-          data      = data,
-          time      = timeVar,
-          status    = statusVar,
-          rhs       = rhsFormula,
-          event_val = event_val,
-          ties      = ties_method
-        ))
+      if (isTRUE(self$options$residual_plot_yn) && !is.null(clean_model)) {
+        private$.updateImageState(
+          self$results$residual_plot,
+          list(
+            fit       = clean_model,
+            data      = data,
+            time      = timeVar,
+            status    = statusVar,
+            rhs       = rhsFormula,
+            event_val = event_val,
+            ties      = ties_method
+          ),
+          show = TRUE
+        )
       } else {
-        self$results$residual_plot$setVisible(FALSE)
+        private$.updateImageState(self$results$residual_plot, NULL, show = FALSE)
       }
       
       # ------------------------------------------------------
-      # 4. COMPUTE PREDICTIONS FROM predictionSpecs
+      # 4. COMPUTE PREDICTIONS (REUSES FITTED MODEL)
       # ------------------------------------------------------
-      if (!is.null(self$options$predictionSpecs) && nzchar(self$options$predictionSpecs) && isTRUE(self$options$prediction_yn)) {
+      if (!is.null(self$options$predictionSpecs) &&
+          nzchar(self$options$predictionSpecs) &&
+          isTRUE(self$options$prediction_yn)) {
         predSpecs <- tryCatch(
           jsonlite::fromJSON(self$options$predictionSpecs, simplifyVector = TRUE),
           error = function(e) list()
         )
         
-        args <- list(
+        call_pred <- corestats::rcs_coxph_prediction(
           data          = data,
           time          = timeVar,
           status        = statusVar,
@@ -251,60 +276,48 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
           font_size     = font_sz_val,
           interval_type = self$options$interval_type,
           ci_type       = surv_ci_type,
-          ties          = ties_method
+          ties          = ties_method,
+          fit           = call_test$model_fit
         )
         
-        call_pred <- do.call(corestats::rcs_coxph_prediction, args)
-        
-        self$results$tablestyle_test_5$setVisible(TRUE)
-        self$results$tablestyle_test_5$setContent(
-          sprintf('<div style="%s">%s</div>', wrapper_div_style, as.character(call_pred$table_pred))
-        )
+        private$.setHtmlTable(self$results$tablestyle_test_5, call_pred$table_pred, wrapper_div_style, TRUE)
       } else {
-        self$results$tablestyle_test_5$setVisible(FALSE)
+        private$.setHtmlTable(self$results$tablestyle_test_5, NULL, wrapper_div_style, FALSE)
       }
       
       # ------------------------------------------------------
       # 5. COMPUTE SURVIVAL CURVE VISUALISATION
       # ------------------------------------------------------
-      if (isTRUE(self$options$prediction_visualisation_plot_yn) && !is.null(call_test$model_fit)) {
+      if (isTRUE(self$options$prediction_visualisation_plot_yn) && !is.null(clean_model)) {
         specstmp <- tryCatch(
           jsonlite::fromJSON(self$options$plotSpecs, simplifyVector = FALSE),
           error = function(e) list()
         )
         if (!is.list(specstmp)) specstmp <- list()
         
-        # Strip fresh R environments so identical() succeeds when model/plot inputs haven't changed
-        clean_model <- call_test$model_fit
-        attr(clean_model$terms, ".Environment") <- baseenv()
-        environment(clean_model$formula) <- baseenv()
-        
-        new_plot_state <- list(
-          model       = clean_model,
-          data        = data,
-          specs       = specstmp,
-          time        = timeVar,
-          ci_type     = surv_ci_type,
-          font_size   = self$options$font_size,
-          fit_int_yn  = self$options$fit_int_yn,
-          collapseyn  = self$options$collapseyn,
-          legend_pos  = self$options$legend_pos
+        private$.updateImageState(
+          self$results$predPlot,
+          list(
+            model      = clean_model,
+            data       = data,
+            specs      = specstmp,
+            time       = timeVar,
+            ci_type    = surv_ci_type,
+            font_size  = self$options$font_size,
+            fit_int_yn = self$options$fit_int_yn,
+            collapseyn = self$options$collapseyn,
+            legend_pos = self$options$legend_pos
+          ),
+          show = TRUE
         )
-        
-        self$results$predPlot$setVisible(TRUE)
-        if (!identical(self$results$predPlot$state, new_plot_state)) {
-          self$results$predPlot$setState(new_plot_state)
-        }
       } else {
-        self$results$predPlot$setVisible(FALSE)
+        private$.updateImageState(self$results$predPlot, NULL, show = FALSE)
       }
-      
-      
     },
     
     .residual_plot = function(image, ...) {
       state <- image$state
-      if (is.null(state) || is.null(state$data) || is.null(state$rhs)) return(FALSE)
+      if (is.null(state) || is.null(state$fit)) return(FALSE)
       
       pt <- corestats::rcs_coxph_residuals(
         data      = state$data,
@@ -312,40 +325,40 @@ coxphClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
         status    = state$status,
         rhs       = state$rhs,
         event_val = state$event_val,
-        ties      = state$ties
+        ties      = state$ties,
+        fit       = state$fit
       )
       print(pt)
-      return(TRUE)
+      TRUE
     },
     
     .plot = function(image, ggtheme, theme, ...) {
       state <- image$state
-      if (is.null(state) || is.null(state$model) || is.null(state$data)) {
-        return(FALSE)
-      }
+      if (is.null(state) || is.null(state$model) || is.null(state$data)) return(FALSE)
       
-      args <- list(
+      fp <- corestats::rcs_coxph_visualise(
         model       = state$model,
         data        = state$data,
         specs       = state$specs,
         pred_type   = "survival",
         x_axis_text = state$time,
-        font_size   = self$options$font_size,
-        fit_int_yn  = self$options$fit_int_yn,
+        font_size   = state$font_size,
+        fit_int_yn  = state$fit_int_yn,
         ci_type     = state$ci_type,
-        collapseyn  = self$options$collapseyn,
-        legend_pos  = self$options$legend_pos
+        collapseyn  = state$collapseyn,
+        legend_pos  = state$legend_pos
       )
-      
-      fp <- do.call(corestats::rcs_coxph_visualise, args)
-      #if (is.null(fp)) return(FALSE)
+      if (is.null(fp)) return(FALSE)
       
       print(fp)
-      return(TRUE)
+      TRUE
     },
+    
     .km_plot = function(image, ...) {
       if (is.null(image$state)) return(FALSE)
       print(image$state)
-      return(TRUE)
-    })
+      TRUE
+    }
+  )
 )
+
