@@ -144,13 +144,24 @@ rcs_ctree_prune <- function(
       maxdepth = maxdepth
     )
     
-    fit <- partykit::ctree(
-      formula = fml,
-      data = data,
-      na.action = stats::na.pass,
-      ytrafo    = logrank_ytrafo,
-      control = ctrl
-    )
+    is_surv <- inherits(data[[outcome]], "Surv")
+    
+    fit <- if (is_surv) {
+      partykit::ctree(
+        formula   = fml,
+        data      = data,
+        na.action = stats::na.pass,
+        ytrafo    = logrank_ytrafo,
+        control   = ctrl
+      )
+    } else {
+      partykit::ctree(
+        formula   = fml,
+        data      = data,
+        na.action = stats::na.pass,
+        control   = ctrl
+      )
+    }
     
     nid <- partykit::nodeids(fit)
     if (length(nid) <= 1L) {
