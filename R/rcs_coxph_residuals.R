@@ -1,7 +1,7 @@
 #' @title Generate Minitab-Style 4-in-1 Diagnostic Plots for Cox PH Regression (Pure ggplot2)
 #'
-#' @description Fits a Cox proportional hazards model (`survival::coxph`) for time-to-event
-#'   data specified via `time` and `status` outcome arguments, and generates a Minitab-inspired
+#' @description Uses a fitted Cox proportional hazards model (`survival::coxph`)—or fits
+#'   one from `data`, `time`, `status`, and `rhs`—and generates a Minitab-inspired
 #'   2x2 diagnostic plot layout (Cox-Snell Goodness-of-Fit, Martingale vs. Linear Predictor,
 #'   Deviance Residuals Histogram, and Deviance vs. Order) with individual x- and y-axis titles
 #'   per panel using only `ggplot2`, `data.table`, and `survival`. Annotated in the subtitle with
@@ -18,39 +18,21 @@
 #'   `status` is numeric `0`/`1`, or `2` when `status` is `1`/`2` like `survival::lung$status`).
 #'   If `NULL`, inferred automatically (`1`, `TRUE`, or second/non-reference factor level).
 #' @param ties Character string passed to `survival::coxph` (`"efron"` by default).
+#' @param fit Optional pre-fitted `survival::coxph` object (e.g., from
+#'   `rcs_coxph_output()$model_fit`) to avoid refitting the model.
 #'
 #' @return A single `ggplot` object containing the 2x2 Minitab-style Cox PH residual
 #'   diagnostic plots with statistical test results annotated in the subtitle.
 #'
-#' @references
-#' \itemize{
-#'   \item Cox, D. R. (1972). Regression models and life-tables. \emph{Journal of the Royal Statistical Society: Series B}, 34(2), 187-202.
-#'   \item Grambsch, P. M., & Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. \emph{Biometrika}, 81(3), 515-526.
-#'   \item Therneau, T. M., Grambsch, P. M., & Fleming, T. R. (1990). Martingale-based residuals for survival models. \emph{Biometrika}, 77(1), 147-160.
-#' }
-#'
-#' @seealso \code{\link[survival]{coxph}}, \code{\link[survival]{cox.zph}}
-#'
-#' @examples
-#' library(survival)
-#' lung_dt <- data.table::as.data.table(lung)
-#' lung_dt[, sex := factor(sex, levels = c(1, 2), labels = c("Male", "Female"))]
-#'
-#' cox_diag_plot <- rcs_coxph_residuals(
-#'   data = lung_dt,
-#'   time = "time",
-#'   status = "status",
-#'   rhs = ~ age + sex + ph.ecog,
-#'   event_val = 2
-#' )
-#' print(cox_diag_plot)
 #' @export
-rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties = "efron") {
+rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL,
+                                ties = "efron", fit = NULL) {
   
+  has_pvformat <- exists("pvformat", mode = "function")
   safe_pv <- function(p) {
     vapply(p, function(val) {
       if (is.na(val)) return("NA")
-      if (exists("pvformat", mode = "function")) {
+      if (has_pvformat) {
         res <- tryCatch(pvformat(val), error = function(e) NULL)
         if (!is.null(res) && length(res) >= 1L && nzchar(as.character(res[1]))) {
           return(as.character(res[1]))
@@ -60,67 +42,77 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
     }, character(1))
   }
   
-  # Ensure input is a copied data.table
-  dt <- data.table::copy(data.table::as.data.table(data))
-  if (!is.character(time) || length(time) != 1L || !(time %in% names(dt))) {
-    stop("`time` must be a single column name present in `data`.")
-  }
-  if (!is.character(status) || length(status) != 1L || !(status %in% names(dt))) {
-    stop("`status` must be a single column name present in `data`.")
-  }
-  
-  raw_status <- dt[[status]]
-  if (!is.null(event_val)) {
-    ev_vec <- as.numeric(raw_status == event_val)
-    ev_vec[is.na(raw_status)] <- NA_real_
-  } else if (is.logical(raw_status)) {
-    ev_vec <- as.numeric(raw_status)
-  } else if (is.factor(raw_status)) {
-    lvls <- levels(raw_status)
-    if (length(lvls) < 2L) stop("`status` factor must have at least 2 levels.")
-    ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == lvls[2L]))
+  # --- 1. REUSE OR FIT COX PH MODEL ---
+  if (!is.null(fit) && inherits(fit, "coxph")) {
+    cox_fit <- fit
   } else {
-    u_st <- sort(unique(raw_status[!is.na(raw_status)]))
-    if (length(u_st) == 2L && identical(as.numeric(u_st), c(1, 2))) {
-      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == 2))
-    } else if (length(u_st) == 2L && identical(as.numeric(u_st), c(0, 1))) {
-      ev_vec <- as.numeric(raw_status)
-    } else if (length(u_st) >= 2L) {
-      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == u_st[length(u_st)]))
+    if (!is.character(time) || length(time) != 1L || !(time %in% names(data))) {
+      stop("`time` must be a single column name present in `data`.")
+    }
+    if (!is.character(status) || length(status) != 1L || !(status %in% names(data))) {
+      stop("`status` must be a single column name present in `data`.")
+    }
+    
+    if (inherits(rhs, "formula")) {
+      rhs_txt <- paste(
+        deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
+        collapse = " "
+      )
     } else {
-      stop("`status` must contain at least 2 distinct non-missing values.")
+      rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
     }
+    fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
+    vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
+    
+    keep_cols <- unique(c(time, status, intersect(vars_in_fml, names(data))))
+    dt <- data.table::as.data.table(as.data.frame(data)[, keep_cols, drop = FALSE])
+    
+    raw_status <- dt[[status]]
+    if (!is.null(event_val)) {
+      ev_vec <- as.numeric(raw_status == event_val)
+      ev_vec[is.na(raw_status)] <- NA_real_
+    } else if (is.logical(raw_status)) {
+      ev_vec <- as.numeric(raw_status)
+    } else if (is.factor(raw_status)) {
+      lvls <- levels(raw_status)
+      if (length(lvls) < 2L) stop("`status` factor must have at least 2 levels.")
+      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == lvls[2L]))
+    } else {
+      u_st <- sort(unique(raw_status[!is.na(raw_status)]))
+      if (length(u_st) == 2L && identical(as.numeric(u_st), c(1, 2))) {
+        ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == 2))
+      } else if (length(u_st) == 2L && identical(as.numeric(u_st), c(0, 1))) {
+        ev_vec <- as.numeric(raw_status)
+      } else if (length(u_st) >= 2L) {
+        ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == u_st[length(u_st)]))
+      } else {
+        stop("`status` must contain at least 2 distinct non-missing values.")
+      }
+    }
+    
+    data.table::set(dt, j = ".cox_time_var", value = as.numeric(dt[[time]]))
+    data.table::set(dt, j = ".cox_ev_var", value = ev_vec)
+    
+    for (v in vars_in_fml) {
+      if (v %in% names(dt) && is.character(dt[[v]])) {
+        data.table::set(dt, j = v, value = as.factor(dt[[v]]))
+      }
+    }
+    
+    cox_fit <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
   }
   
-  data.table::set(dt, j = ".cox_time_var", value = as.numeric(dt[[time]]))
-  data.table::set(dt, j = ".cox_ev_var", value = ev_vec)
+  summ <- summary(cox_fit)
   
-  if (inherits(rhs, "formula")) {
-    rhs_txt <- paste(
-      deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
-      collapse = " "
-    )
+  # Reuse stored linear predictors and survival response when available
+  lp_val <- if (!is.null(cox_fit$linear.predictors)) {
+    as.numeric(cox_fit$linear.predictors)
   } else {
-    rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
+    as.numeric(stats::predict(cox_fit, type = "lp"))
   }
-  fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
-  
-  vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
-  for (v in vars_in_fml) {
-    if (v %in% names(dt) && is.character(dt[[v]])) {
-      data.table::set(dt, j = v, value = as.factor(dt[[v]]))
-    }
-  }
-  
-  # Fit Cox proportional hazards model
-  cox_fit <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
-  summ    <- summary(cox_fit)
-  
-  # Extract linear predictor, martingale residuals, deviance residuals, and event indicator
-  lp_val     <- as.numeric(stats::predict(cox_fit, type = "lp"))
   mart_resid <- as.numeric(stats::residuals(cox_fit, type = "martingale"))
   dev_resid  <- as.numeric(stats::residuals(cox_fit, type = "deviance"))
-  y_surv     <- stats::model.response(stats::model.frame(cox_fit))
+  y_surv     <- if (!is.null(cox_fit$y)) cox_fit$y else stats::model.response(stats::model.frame(cox_fit))
   ev_used    <- as.numeric(y_surv[, "status"])
   n          <- length(dev_resid)
   
@@ -165,7 +157,7 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
   
   # --- Prepare data for each panel ---
   
-  # 1. Cox-Snell Goodness-of-Fit (Nelson-Aalen cumulative hazard of Cox-Snell residuals vs. Exp(1) 45-deg line)
+  # 1. Cox-Snell Goodness-of-Fit
   cs_resid <- pmax(ev_used - mart_resid, 1e-8)
   sf_cs    <- survival::survfit(survival::Surv(cs_resid, ev_used) ~ 1, type = "fleming-harrington")
   keep_cs  <- is.finite(sf_cs$time) & is.finite(sf_cs$cumhaz)
@@ -209,16 +201,13 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
     y     = dev_resid
   )
   
-  # Zero horizontal reference lines for Martingale and Deviance vs. Order
   hline_dt <- data.table::data.table(
     panel = factor(c("Martingale vs. Linear Predictor", "Deviance vs. Order"), levels = panel_levels),
     yintercept = 0
   )
   
-  # Combined point data
   points_dt <- data.table::rbindlist(list(cs_dt, mart_dt, order_dt))
   
-  # Per-panel axis labels positioned outside each panel's axes
   axis_label_dt <- data.table::data.table(
     panel = factor(panel_levels, levels = panel_levels),
     xlab  = c("Cox-Snell Residual", "Linear Predictor", "Deviance Residual", "Observation Order"),
@@ -228,7 +217,6 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
   minitab_blue <- "#164B9E"
   minitab_fill <- "#7DA2D6"
   
-  # Build single pure-ggplot2 object
   p <- ggplot2::ggplot() +
     ggplot2::geom_hline(
       data = hline_dt,
@@ -262,7 +250,6 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
       color = minitab_blue,
       size = 2.4
     ) +
-    # Per-panel X-axis titles placed below each panel's x-axis ticks
     ggplot2::geom_text(
       data = axis_label_dt,
       ggplot2::aes(x = I(0.5), y = I(0), label = xlab),
@@ -271,7 +258,6 @@ rcs_coxph_residuals <- function(data, time, status, rhs, event_val = NULL, ties 
       fontface = "bold",
       color = "black"
     ) +
-    # Per-panel Y-axis titles placed to the left of each panel's y-axis ticks
     ggplot2::geom_text(
       data = axis_label_dt,
       ggplot2::aes(x = I(0), y = I(0.5), label = ylab),

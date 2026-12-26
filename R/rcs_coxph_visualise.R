@@ -7,8 +7,9 @@
 #'   L-shaped axis borders, light gray major gridlines, and Jamovi's discrete color palette.
 #'   The x-axis always displays follow-up time, while curves show predicted probabilities
 #'   (`0%`–`100%`) across combinations of `splitVars` (holding unspecified model predictors at
-#'   their sample mean or mode), with optional 95% confidence interval step ribbons, censored
-#'   observation tick marks, and collapsed single-panel trajectories with direct inline endpoint labels.
+#'   their sample mean or mode, documented in a plot footnote), with optional 95% confidence
+#'   interval step ribbons, censored observation tick marks, and collapsed single-panel
+#'   trajectories with direct inline endpoint labels.
 #'
 #' @param model A fitted `survival::coxph` object.
 #' @param data A `data.frame`, `tibble`, or `data.table` containing the model variables.
@@ -40,59 +41,6 @@
 #'
 #' @return A `ggplot` object, or `NULL` if required inputs are missing or invalid.
 #'
-#' @examples
-#' library(survival)
-#' lung_df <- lung
-#' lung_df$sex <- factor(lung_df$sex, levels = c(1, 2), labels = c("Male", "Female"))
-#'
-#' fit1 <- coxph(Surv(time, status == 2) ~ age + sex + ph.ecog, data = lung_df)
-#' specs1 <- list(
-#'   splitVars = list(sex = "")
-#' )
-#'
-#' # Example 1: Predicted survival curves by sex with major gridlines and 95% log-log CI
-#' rcs_coxph_visualise(
-#'   model = fit1,
-#'   data = lung_df,
-#'   specs = specs1,
-#'   fit_int_yn = TRUE,
-#'   ci_type = "log-log",
-#'   grid_yn = TRUE,
-#'   x_axis_text = "Time (Days)",
-#'   main_title = "Predicted Survival by Sex",
-#'   legend_title = "Sex"
-#' )
-#'
-#' # Example 2: Multi-variable split (sex + age slices) with faceting
-#' specs2 <- list(
-#'   xRange = "0, 800",
-#'   splitVars = list(
-#'     sex = "",
-#'     age = "50, 70"
-#'   )
-#' )
-#' rcs_coxph_visualise(
-#'   model = fit1,
-#'   data = lung_df,
-#'   specs = specs2,
-#'   fit_int_yn = TRUE,
-#'   x_axis_text = "Time (Days)",
-#'   main_title = "Predicted Survival by Sex and Age"
-#' )
-#'
-#' # Example 3: Collapsed single-panel plot with direct inline endpoint labels
-#' rcs_coxph_visualise(
-#'   model = fit1,
-#'   data = lung_df,
-#'   specs = specs2,
-#'   fit_int_yn = TRUE,
-#'   collapseyn = TRUE,
-#'   x_axis_text = "Time (Days)",
-#'   font_size = "18",
-#'   point_size = "3",
-#'   line_size = "1.5"
-#' )
-#'
 #' @export
 rcs_coxph_visualise <- function(model,
                                 data,
@@ -122,14 +70,14 @@ rcs_coxph_visualise <- function(model,
     if (is.null(val)) return(default)
     num <- suppressWarnings(as.numeric(val))
     if (is.na(num) || num <= 0) return(default)
-    return(num)
+    num
   }
   
   honest_text <- function(val, default) {
     if (is.null(val)) return(default)
     tex <- as.character(val)
-    if (length(tex) == 0 || is.na(tex[1]) || tex[1] == "") return(default)
-    return(tex[1])
+    if (length(tex) == 0L || is.na(tex[1L]) || tex[1L] == "") return(default)
+    tex[1L]
   }
   
   if (is.character(specs)) {
@@ -144,18 +92,24 @@ rcs_coxph_visualise <- function(model,
     return(NULL)
   }
   
-  df <- as.data.frame(data)
-  
   # Extract response and predictor names from fitted coxph model
-  modelTerms <- stats::terms(model)
-  allModelVars <- all.vars(modelTerms)
-  respIdx <- attr(modelTerms, "response")
-  respVars <- if (!is.null(respIdx) && respIdx > 0) all.vars(modelTerms[[2]]) else character(0)
+  modelTerms      <- stats::terms(model)
+  allModelVars    <- all.vars(modelTerms)
+  respIdx         <- attr(modelTerms, "response")
+  respVars        <- if (!is.null(respIdx) && respIdx > 0L) all.vars(modelTerms[[2L]]) else character(0)
   modelPredictors <- setdiff(allModelVars, respVars)
   
-  # Identify time variable in data (fallback to "Time" if internal column name was used)
-  timeColInData <- respVars[respVars %in% names(df)][1]
+  dataNames     <- names(data)
+  timeColInData <- respVars[respVars %in% dataNames][1L]
   x_default_lab <- if (!is.na(timeColInData) && nzchar(timeColInData)) timeColInData else "Time"
+  
+  splitVars <- names(specs$splitVars)
+  splitVars <- splitVars[splitVars %in% dataNames]
+  
+  # Subset data to only columns actually needed
+  keepCols <- unique(c(if (!is.na(timeColInData)) timeColInData, modelPredictors, splitVars))
+  keepCols <- keepCols[keepCols %in% dataNames]
+  df <- as.data.frame(data)[, keepCols, drop = FALSE]
   
   # Ensure character predictors in data match factor levels if model treated them as factors
   xlevels <- model$xlevels
@@ -178,9 +132,6 @@ rcs_coxph_visualise <- function(model,
   y_inc_num      <- honest_numeric(y_inc, default = NULL)
   ci_bound_size  <- max(0.4, line_size_num * 0.45)
   
-  splitVars <- names(specs$splitVars)
-  splitVars <- splitVars[splitVars %in% names(df)]
-  
   # Set text labels
   main_title_txt    <- honest_text(main_title, "")
   main_subtitle_txt <- honest_text(main_subtitle, "")
@@ -191,11 +142,17 @@ rcs_coxph_visualise <- function(model,
     "Cumulative Event Probability 1 - S(t) (%)"
   }
   y_label_txt       <- honest_text(y_axis_text, default_y_lab)
-  leg_title_default <- if (length(splitVars) > 0) splitVars[1] else NULL
+  leg_title_default <- if (length(splitVars) > 0L) splitVars[1L] else NULL
   leg_title_txt     <- honest_text(legend_title, leg_title_default)
   
-  # Extract observed survival times & status from model$y
-  y_surv <- if (!is.null(model$y)) model$y else stats::model.response(stats::model.frame(model))
+  # Extract observed survival times & status (reuse model$y; compute model.frame at most once)
+  mf <- NULL
+  if (!is.null(model$y)) {
+    y_surv <- model$y
+  } else {
+    mf     <- stats::model.frame(model)
+    y_surv <- stats::model.response(mf)
+  }
   obs_time_vec   <- as.numeric(y_surv[, "time"])
   obs_status_vec <- as.numeric(y_surv[, "status"])
   
@@ -204,18 +161,18 @@ rcs_coxph_visualise <- function(model,
   
   if (!is.null(specs$xRange) && nzchar(trimws(as.character(specs$xRange)))) {
     rngTokens <- unlist(strsplit(as.character(specs$xRange), "[,;[:space:]]+"))
-    rngNums <- suppressWarnings(as.numeric(rngTokens[nzchar(rngTokens)]))
-    rngNums <- rngNums[!is.na(rngNums)]
-    if (length(rngNums) >= 2 && rngNums[1] < rngNums[2]) {
-      xMin <- max(0, rngNums[1])
-      xMax <- rngNums[2]
+    rngNums   <- suppressWarnings(as.numeric(rngTokens[nzchar(rngTokens)]))
+    rngNums   <- rngNums[!is.na(rngNums)]
+    if (length(rngNums) >= 2L && rngNums[1L] < rngNums[2L]) {
+      xMin <- max(0, rngNums[1L])
+      xMax <- rngNums[2L]
     }
   }
   
   # 1. Build covariate grid from splitVars + mean/mode for remaining predictors
   gridList <- list()
   for (sv in splitVars) {
-    colData <- df[[sv]]
+    colData   <- df[[sv]]
     customRaw <- specs$splitVars[[sv]]
     
     if (is.factor(colData)) {
@@ -226,14 +183,14 @@ rcs_coxph_visualise <- function(model,
       } else {
         character(0)
       }
-      chosenLvls <- if (length(validLvls) > 0) validLvls else levels(colData)
+      chosenLvls     <- if (length(validLvls) > 0L) validLvls else levels(colData)
       gridList[[sv]] <- factor(chosenLvls, levels = levels(colData))
     } else {
       rawTokens <- if (!is.null(customRaw)) unlist(strsplit(as.character(customRaw), "[,;[:space:]]+")) else character(0)
-      numVals <- suppressWarnings(as.numeric(rawTokens[nzchar(rawTokens)]))
-      numVals <- numVals[!is.na(numVals)]
+      numVals   <- suppressWarnings(as.numeric(rawTokens[nzchar(rawTokens)]))
+      numVals   <- numVals[!is.na(numVals)]
       
-      if (length(numVals) > 0) {
+      if (length(numVals) > 0L) {
         gridList[[sv]] <- numVals
       } else {
         qs <- as.numeric(stats::quantile(colData, probs = c(0.25, 0.50, 0.75), na.rm = TRUE))
@@ -242,80 +199,84 @@ rcs_coxph_visualise <- function(model,
     }
   }
   
+  auto_filled_vars <- character(0)
   otherVars <- setdiff(modelPredictors, splitVars)
   for (ov in otherVars) {
     if (!(ov %in% names(df))) next
     colData <- df[[ov]]
     if (is.factor(colData)) {
-      freqTable <- table(colData)
-      modeLvl <- names(freqTable)[which.max(freqTable)]
-      gridList[[ov]] <- factor(modeLvl, levels = levels(colData))
+      freqTable        <- table(colData)
+      modeLvl          <- names(freqTable)[which.max(freqTable)]
+      gridList[[ov]]   <- factor(modeLvl, levels = levels(colData))
+      auto_filled_vars <- c(auto_filled_vars, paste0(ov, " = ", modeLvl, " (mode)"))
     } else {
-      gridList[[ov]] <- mean(colData, na.rm = TRUE)
+      meanVal          <- mean(colData, na.rm = TRUE)
+      gridList[[ov]]   <- meanVal
+      auto_filled_vars <- c(auto_filled_vars, paste0(ov, " = ", round(meanVal, 1), " (mean)"))
     }
   }
   
-  if (length(gridList) > 0) {
-    covGrid <- expand.grid(gridList, KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
+  covGrid <- if (length(gridList) > 0L) {
+    expand.grid(gridList, KEEP.OUT.ATTRS = FALSE, stringsAsFactors = FALSE)
   } else {
-    covGrid <- data.frame(.baseline = 1L)
+    data.frame(.baseline = 1L)
   }
   
-  # 2. Compute Cox survival curves via survival::survfit
-  sf <- survival::survfit(model, newdata = covGrid, conf.type = ci_type)
-  n_curves <- nrow(covGrid)
-  t_raw <- as.numeric(sf$time)
+  # 2. Compute Cox survival curves via survival::survfit (skip CIs when not requested)
+  show_ci     <- isTRUE(fit_int_yn)
+  eff_ci_type <- if (show_ci) ci_type else "none"
+  sf          <- survival::survfit(model, newdata = covGrid, conf.type = eff_ci_type)
+  n_curves    <- nrow(covGrid)
+  t_raw       <- as.numeric(sf$time)
   
-  surv_mat <- matrix(sf$surv,  nrow = length(t_raw), ncol = n_curves)
-  lwr_mat  <- if (!is.null(sf$lower)) matrix(sf$lower, nrow = length(t_raw), ncol = n_curves) else surv_mat
-  upr_mat  <- if (!is.null(sf$upper)) matrix(sf$upper, nrow = length(t_raw), ncol = n_curves) else surv_mat
+  surv_mat <- matrix(sf$surv, nrow = length(t_raw), ncol = n_curves)
+  if (show_ci) {
+    lwr_mat <- if (!is.null(sf$lower)) matrix(sf$lower, nrow = length(t_raw), ncol = n_curves) else surv_mat
+    upr_mat <- if (!is.null(sf$upper)) matrix(sf$upper, nrow = length(t_raw), ncol = n_curves) else surv_mat
+  }
   
   # Helper to expand right-continuous step coordinates on [xMin, xMax]
-  expand_step_curve <- function(t_vec, s_vec, lo_vec, hi_vec, t_start, t_end) {
-    if (length(t_vec) == 0L || t_vec[1] > 0) {
-      t_vec  <- c(0, t_vec)
-      s_vec  <- c(1, s_vec)
-      lo_vec <- c(1, lo_vec)
-      hi_vec <- c(1, hi_vec)
-    }
-    idx_start <- max(which(t_vec <= t_start))
-    keep_in   <- which(t_vec > t_start & t_vec < t_end)
-    
-    t_knots  <- c(t_start, t_vec[keep_in], t_end)
-    s_knots  <- c(s_vec[idx_start], s_vec[keep_in], s_vec[max(c(idx_start, keep_in))])
-    lo_knots <- c(lo_vec[idx_start], lo_vec[keep_in], lo_vec[max(c(idx_start, keep_in))])
-    hi_knots <- c(hi_vec[idx_start], hi_vec[keep_in], hi_vec[max(c(idx_start, keep_in))])
-    
-    m <- length(t_knots)
-    if (m == 1L) {
-      return(data.frame(time = t_knots, surv = s_knots, lower = lo_knots, upper = hi_knots))
-    }
-    step_t  <- c(t_knots[1], rep(t_knots[2:(m - 1)], each = 2L), t_knots[m])
-    step_s  <- rep(s_knots[1:(m - 1)], each = 2L)
-    step_lo <- rep(lo_knots[1:(m - 1)], each = 2L)
-    step_hi <- rep(hi_knots[1:(m - 1)], each = 2L)
-    
-    data.frame(
-      time  = c(step_t, t_knots[m]),
-      surv  = c(step_s, s_knots[m]),
-      lower = c(step_lo, lo_knots[m]),
-      upper = c(step_hi, hi_knots[m])
-    )
+  t_base <- if (length(t_raw) == 0L || t_raw[1L] > 0) c(0, t_raw) else t_raw
+  prepend_zero <- length(t_raw) == 0L || t_raw[1L] > 0
+  idx_start    <- max(which(t_base <= xMin))
+  keep_in      <- which(t_base > xMin & t_base < xMax)
+  idx_last     <- max(c(idx_start, keep_in))
+  t_knots      <- c(xMin, t_base[keep_in], xMax)
+  m_knots      <- length(t_knots)
+  
+  if (m_knots == 1L) {
+    step_t <- t_knots
+    knot_rep <- 1L
+  } else {
+    step_t   <- c(t_knots[1L], rep(t_knots[2:(m_knots - 1L)], each = 2L), t_knots[m_knots], t_knots[m_knots])
+    knot_rep <- c(rep(seq_len(m_knots - 1L), each = 2L), m_knots)
   }
   
+  knot_idx <- c(idx_start, keep_in, idx_last)
+  is_surv  <- (pred_type == "survival")
+  
   curve_list <- lapply(seq_len(n_curves), function(j) {
-    st_df <- expand_step_curve(t_raw, surv_mat[, j], lwr_mat[, j], upr_mat[, j], xMin, xMax)
-    st_df$.curve_id <- j
-    if (pred_type == "survival") {
-      st_df$fit <- st_df$surv * 100
-      st_df$lwr <- st_df$lower * 100
-      st_df$upr <- st_df$upper * 100
-    } else {
-      st_df$fit <- (1 - st_df$surv) * 100
-      st_df$lwr <- (1 - st_df$upper) * 100
-      st_df$upr <- (1 - st_df$lower) * 100
+    s_vec   <- if (prepend_zero) c(1, surv_mat[, j]) else surv_mat[, j]
+    s_step  <- s_vec[knot_idx][knot_rep]
+    st_df   <- data.frame(
+      time      = step_t,
+      .curve_id = j,
+      fit       = if (is_surv) s_step * 100 else (1 - s_step) * 100
+    )
+    if (show_ci) {
+      lo_vec  <- if (prepend_zero) c(1, lwr_mat[, j]) else lwr_mat[, j]
+      hi_vec  <- if (prepend_zero) c(1, upr_mat[, j]) else upr_mat[, j]
+      lo_step <- lo_vec[knot_idx][knot_rep]
+      hi_step <- hi_vec[knot_idx][knot_rep]
+      if (is_surv) {
+        st_df$lwr <- lo_step * 100
+        st_df$upr <- hi_step * 100
+      } else {
+        st_df$lwr <- (1 - hi_step) * 100
+        st_df$upr <- (1 - lo_step) * 100
+      }
     }
-    if (length(splitVars) > 0) {
+    if (length(splitVars) > 0L) {
       for (sv in splitVars) {
         st_df[[sv]] <- covGrid[[sv]][j]
       }
@@ -329,58 +290,59 @@ rcs_coxph_visualise <- function(model,
   # 3. Prepare censored observation tick-marks along curves if requested
   censData <- NULL
   if (isTRUE(obs_points_yn) && !is.na(timeColInData)) {
-    mf_rows <- as.integer(rownames(stats::model.frame(model)))
-    if (length(mf_rows) == length(obs_time_vec) && all(mf_rows %in% seq_len(nrow(df)))) {
-      obsSub <- df[mf_rows, , drop = FALSE]
-      obsSub$.obs_time   <- obs_time_vec
-      obsSub$.obs_status <- obs_status_vec
-      censSub <- obsSub[obsSub$.obs_status == 0 & obsSub$.obs_time >= xMin & obsSub$.obs_time <= xMax, , drop = FALSE]
-      
-      if (nrow(censSub) > 0) {
-        if (length(splitVars) >= 2 && !isTRUE(collapseyn)) {
-          for (fv in splitVars[-1]) {
+    if (is.null(mf)) mf <- stats::model.frame(model)
+    mf_rows <- suppressWarnings(as.integer(rownames(mf)))
+    
+    if (length(mf_rows) == length(obs_time_vec) && !anyNA(mf_rows) && all(mf_rows %in% seq_len(nrow(df)))) {
+      cens_mask <- (obs_status_vec == 0) & (obs_time_vec >= xMin) & (obs_time_vec <= xMax)
+      if (any(cens_mask)) {
+        censSub            <- df[mf_rows[cens_mask], , drop = FALSE]
+        censSub$.obs_time  <- obs_time_vec[cens_mask]
+        n_cens             <- nrow(censSub)
+        
+        if (length(splitVars) >= 2L && !isTRUE(collapseyn)) {
+          for (fv in splitVars[-1L]) {
             if (!is.factor(censSub[[fv]])) {
-              slices <- gridList[[fv]]
-              censSub[[fv]] <- sapply(censSub[[fv]], function(val) slices[which.min(abs(slices - val))])
+              slices        <- sort(gridList[[fv]])
+              vals          <- as.numeric(censSub[[fv]])
+              # Nearest slice via outer abs diff
+              censSub[[fv]] <- slices[max.col(-abs(outer(vals, slices, "-")))]
             }
           }
         }
         
-        eval_step_at <- function(t_vec, s_vec, t_q) {
-          if (length(t_vec) == 0L || t_vec[1] > 0) {
-            t_vec <- c(0, t_vec)
-            s_vec <- c(1, s_vec)
-          }
-          idx <- vapply(t_q, function(tq) max(which(t_vec <= tq)), integer(1))
-          s_vec[idx]
-        }
+        # Vectorized step-function evaluation using findInterval
+        t_pos <- findInterval(censSub$.obs_time, t_base)
+        t_pos[t_pos < 1L] <- 1L
         
-        if (length(splitVars) == 0) {
-          s_c <- eval_step_at(t_raw, surv_mat[, 1], censSub$.obs_time)
-          censSub$.y_cens <- if (pred_type == "survival") s_c * 100 else (1 - s_c) * 100
-          censData <- censSub
+        if (length(splitVars) == 0L) {
+          s_vec           <- if (prepend_zero) c(1, surv_mat[, 1L]) else surv_mat[, 1L]
+          s_c             <- s_vec[t_pos]
+          censSub$.y_cens <- if (is_surv) s_c * 100 else (1 - s_c) * 100
+          censData        <- censSub
         } else {
-          match_curve <- vapply(seq_len(nrow(censSub)), function(r) {
-            dists <- rep(0, n_curves)
-            for (sv in splitVars) {
-              if (is.factor(covGrid[[sv]])) {
-                mismatch <- as.character(covGrid[[sv]]) != as.character(censSub[[sv]][r])
-                dists[mismatch] <- Inf
-              } else {
-                dists <- dists + abs(as.numeric(covGrid[[sv]]) - as.numeric(censSub[[sv]][r]))
-              }
+          # Vectorized distance matrix [n_cens x n_curves]
+          dist_mat <- matrix(0, nrow = n_cens, ncol = n_curves)
+          for (sv in splitVars) {
+            if (is.factor(covGrid[[sv]])) {
+              mismatch <- outer(as.character(censSub[[sv]]), as.character(covGrid[[sv]]), "!=")
+              dist_mat[mismatch] <- Inf
+            } else {
+              dist_mat <- dist_mat + abs(outer(as.numeric(censSub[[sv]]), as.numeric(covGrid[[sv]]), "-"))
             }
-            if (all(is.infinite(dists))) NA_integer_ else which.min(dists)
-          }, integer(1))
+          }
           
-          valid_c <- !is.na(match_curve)
+          row_min_inf <- apply(dist_mat, 1L, function(r) all(is.infinite(r)))
+          valid_c     <- !row_min_inf
           if (any(valid_c)) {
-            censSub <- censSub[valid_c, , drop = FALSE]
-            match_curve <- match_curve[valid_c]
-            s_c <- vapply(seq_len(nrow(censSub)), function(r) {
-              eval_step_at(t_raw, surv_mat[, match_curve[r]], censSub$.obs_time[r])
-            }, numeric(1))
-            censSub$.y_cens <- if (pred_type == "survival") s_c * 100 else (1 - s_c) * 100
+            censSub     <- censSub[valid_c, , drop = FALSE]
+            t_pos       <- t_pos[valid_c]
+            match_curve <- max.col(-dist_mat[valid_c, , drop = FALSE], ties.method = "first")
+            
+            surv_lookup <- if (prepend_zero) rbind(rep(1, n_curves), surv_mat) else surv_mat
+            s_c         <- surv_lookup[cbind(t_pos, match_curve)]
+            censSub$.y_cens <- if (is_surv) s_c * 100 else (1 - s_c) * 100
+            
             for (sv in splitVars) {
               if (!is.factor(covGrid[[sv]])) {
                 censSub[[sv]] <- covGrid[[sv]][match_curve]
@@ -395,13 +357,13 @@ rcs_coxph_visualise <- function(model,
   
   # Jamovi default discrete palette
   jamovi_palette <- c("#729ECE", "#A6A6A6", "#E1B34E", "#67BF5C", "#ED665D", "#AD8BC9", "#A8786E", "#ED97CA")
-  use_collapse <- isTRUE(collapseyn) && length(splitVars) > 0
+  use_collapse   <- isTRUE(collapseyn) && length(splitVars) > 0L
   
   # 4. Build ggplot
-  if (length(splitVars) == 0) {
+  if (length(splitVars) == 0L) {
     p <- ggplot2::ggplot(plotData, ggplot2::aes(x = time, y = fit))
     
-    if (isTRUE(fit_int_yn)) {
+    if (show_ci) {
       p <- p +
         ggplot2::geom_ribbon(ggplot2::aes(ymin = lwr, ymax = upr), alpha = 0.14, fill = "#729ECE") +
         ggplot2::geom_line(ggplot2::aes(y = lwr), linetype = "dashed", color = "#729ECE", alpha = 0.65, linewidth = ci_bound_size) +
@@ -410,7 +372,7 @@ rcs_coxph_visualise <- function(model,
     
     p <- p + ggplot2::geom_line(color = "#729ECE", linewidth = line_size_num)
     
-    if (!is.null(censData) && nrow(censData) > 0) {
+    if (!is.null(censData) && nrow(censData) > 0L) {
       p <- p + ggplot2::geom_point(
         data = censData,
         ggplot2::aes(x = .obs_time, y = .y_cens),
@@ -420,13 +382,11 @@ rcs_coxph_visualise <- function(model,
     
   } else if (use_collapse) {
     make_combo_label <- function(dframe) {
-      parts <- lapply(splitVars, function(sv) {
-        paste0(sv, " = ", as.character(dframe[[sv]]))
-      })
+      parts <- lapply(splitVars, function(sv) paste0(sv, " = ", as.character(dframe[[sv]])))
       do.call(paste, c(parts, list(sep = " & ")))
     }
     
-    combo_levels <- make_combo_label(covGrid)
+    combo_levels       <- make_combo_label(covGrid)
     plotData$.combo_lbl <- factor(make_combo_label(plotData), levels = combo_levels)
     
     p <- ggplot2::ggplot(
@@ -434,7 +394,7 @@ rcs_coxph_visualise <- function(model,
       ggplot2::aes(x = time, y = fit, color = .combo_lbl, fill = .combo_lbl, group = .combo_lbl)
     )
     
-    if (isTRUE(fit_int_yn)) {
+    if (show_ci) {
       p <- p +
         ggplot2::geom_ribbon(ggplot2::aes(ymin = lwr, ymax = upr), alpha = 0.12, color = NA, show.legend = FALSE) +
         ggplot2::geom_line(ggplot2::aes(y = lwr), linetype = "dashed", alpha = 0.65, linewidth = ci_bound_size, show.legend = FALSE) +
@@ -443,7 +403,7 @@ rcs_coxph_visualise <- function(model,
     
     p <- p + ggplot2::geom_line(linewidth = line_size_num)
     
-    if (!is.null(censData) && nrow(censData) > 0) {
+    if (!is.null(censData) && nrow(censData) > 0L) {
       censData$.combo_lbl <- factor(make_combo_label(censData), levels = combo_levels)
       p <- p + ggplot2::geom_point(
         data = censData,
@@ -452,11 +412,11 @@ rcs_coxph_visualise <- function(model,
       )
     }
     
-    labelData <- do.call(rbind, lapply(split(plotData, plotData$.combo_lbl), function(sub_df) {
-      sub_df[nrow(sub_df), , drop = FALSE]
-    }))
-    x_span <- xMax - xMin
-    x_nudge <- if (is.finite(x_span) && x_span > 0) 0.015 * x_span else 0
+    # Endpoint row for each curve (last step point)
+    end_idx   <- seq_len(n_curves) * length(step_t)
+    labelData <- plotData[end_idx, , drop = FALSE]
+    x_span    <- xMax - xMin
+    x_nudge   <- if (is.finite(x_span) && x_span > 0) 0.015 * x_span else 0
     label_text_size <- max(3, font_size_num * 0.25)
     
     p <- p + ggplot2::geom_text(
@@ -469,14 +429,13 @@ rcs_coxph_visualise <- function(model,
       inherit.aes = FALSE
     )
     
-    n_groups <- nlevels(plotData$.combo_lbl)
-    pal_vals <- rep_len(jamovi_palette, n_groups)
+    pal_vals <- rep_len(jamovi_palette, nlevels(plotData$.combo_lbl))
     p <- p +
       ggplot2::scale_color_manual(values = pal_vals) +
       ggplot2::scale_fill_manual(values = pal_vals)
     
   } else {
-    g1 <- splitVars[1]
+    g1 <- splitVars[1L]
     plotData[[g1]] <- factor(plotData[[g1]])
     
     p <- ggplot2::ggplot(
@@ -484,7 +443,7 @@ rcs_coxph_visualise <- function(model,
       ggplot2::aes(x = time, y = fit, color = .data[[g1]], fill = .data[[g1]], group = .curve_id)
     )
     
-    if (isTRUE(fit_int_yn)) {
+    if (show_ci) {
       p <- p +
         ggplot2::geom_ribbon(ggplot2::aes(ymin = lwr, ymax = upr), alpha = 0.12, color = NA, show.legend = FALSE) +
         ggplot2::geom_line(ggplot2::aes(y = lwr), linetype = "dashed", alpha = 0.65, linewidth = ci_bound_size, show.legend = FALSE) +
@@ -493,7 +452,7 @@ rcs_coxph_visualise <- function(model,
     
     p <- p + ggplot2::geom_line(linewidth = line_size_num)
     
-    if (!is.null(censData) && nrow(censData) > 0) {
+    if (!is.null(censData) && nrow(censData) > 0L) {
       censData[[g1]] <- factor(censData[[g1]], levels = levels(plotData[[g1]]))
       p <- p + ggplot2::geom_point(
         data = censData,
@@ -502,14 +461,13 @@ rcs_coxph_visualise <- function(model,
       )
     }
     
-    n_groups <- nlevels(plotData[[g1]])
-    pal_vals <- rep_len(jamovi_palette, n_groups)
+    pal_vals <- rep_len(jamovi_palette, nlevels(plotData[[g1]]))
     p <- p +
       ggplot2::scale_color_manual(values = pal_vals) +
       ggplot2::scale_fill_manual(values = pal_vals)
     
-    if (length(splitVars) >= 2) {
-      facetFormula <- stats::as.formula(paste("~", paste(splitVars[-1], collapse = " + ")))
+    if (length(splitVars) >= 2L) {
+      facetFormula <- stats::as.formula(paste("~", paste(splitVars[-1L], collapse = " + ")))
       p <- p + ggplot2::facet_wrap(facetFormula, labeller = ggplot2::label_both)
     }
   }
@@ -525,29 +483,28 @@ rcs_coxph_visualise <- function(model,
   x_expand <- if (use_collapse) ggplot2::expansion(mult = c(0.02, 0.35)) else ggplot2::expansion(mult = c(0.02, 0.05))
   p <- p + ggplot2::scale_x_continuous(breaks = x_breaks, expand = x_expand)
   
-  y_breaks <- if (!is.null(y_inc_num)) {
-    seq(0, 100, by = y_inc_num)
-  } else {
-    c(0, 20, 40, 60, 80, 100)
-  }
-  p <- p + ggplot2::scale_y_continuous(
-    breaks = y_breaks,
-    labels = function(x) paste0(x, "%")
-  )
+  y_breaks <- if (!is.null(y_inc_num)) seq(0, 100, by = y_inc_num) else c(0, 20, 40, 60, 80, 100)
+  p <- p + ggplot2::scale_y_continuous(breaks = y_breaks, labels = function(x) paste0(x, "%"))
   
-  if (use_collapse) {
-    p <- p + ggplot2::coord_cartesian(xlim = c(xMin, xMax), ylim = c(0, 100), clip = "off")
+  p <- if (use_collapse) {
+    p + ggplot2::coord_cartesian(xlim = c(xMin, xMax), ylim = c(0, 100), clip = "off")
   } else {
-    p <- p + ggplot2::coord_cartesian(xlim = c(xMin, xMax), ylim = c(0, 100))
+    p + ggplot2::coord_cartesian(xlim = c(xMin, xMax), ylim = c(0, 100))
   }
   
-  # 6. Apply labels and clean white theme with major gridlines
+  # 6. Apply labels, baseline footnote, and clean white theme with major gridlines
   effective_legend_pos <- if (use_collapse) "none" else legend_pos
-  right_margin <- if (use_collapse) 40 else 10
-  major_grid <- if (isTRUE(grid_yn)) {
+  right_margin         <- if (use_collapse) 40 else 10
+  major_grid           <- if (isTRUE(grid_yn)) {
     ggplot2::element_line(color = "#EBEBEB", linewidth = 0.6)
   } else {
     ggplot2::element_blank()
+  }
+  
+  footnote_txt <- if (length(auto_filled_vars) > 0L) {
+    paste0("Note: Unspecified variables held at baseline: ", paste(auto_filled_vars, collapse = "; "))
+  } else {
+    NULL
   }
   
   p <- p +
@@ -555,7 +512,8 @@ rcs_coxph_visualise <- function(model,
       x = x_label_txt,
       y = y_label_txt,
       color = leg_title_txt,
-      fill = leg_title_txt
+      fill = leg_title_txt,
+      caption = footnote_txt
     ) +
     ggplot2::theme_classic(base_size = font_size_num) +
     ggplot2::theme(
@@ -564,6 +522,13 @@ rcs_coxph_visualise <- function(model,
       panel.grid.major = major_grid,
       panel.grid.minor = ggplot2::element_blank(),
       plot.margin = ggplot2::margin(t = 10, r = right_margin, b = 10, l = 10),
+      plot.caption = ggplot2::element_text(
+        hjust = 0,
+        size = font_size_num * 0.65,
+        color = "#555555",
+        face = "italic",
+        margin = ggplot2::margin(t = 10)
+      ),
       axis.line = ggplot2::element_line(color = "#333333", linewidth = 0.6),
       axis.ticks = ggplot2::element_line(color = "#333333", linewidth = 0.6),
       axis.ticks.length = grid::unit(4, "pt"),

@@ -34,15 +34,19 @@
 #' @param ci_type Confidence interval method: `"wald"` (default) or `"profile"`
 #'   (profile partial likelihood confidence intervals via `survival::coxph.fit` and `stats::uniroot`).
 #' @param ties Character string passed to `survival::coxph` (`"efron"` by default).
+#' @param add_anova Logical (`TRUE` by default) to build `table_anova`.
+#' @param add_eq Logical (`TRUE` by default) to build `table_eq`.
+#' @param add_fit Logical (`TRUE` by default) to build `table_fit`.
+#' @param add_km Logical (`TRUE` by default) to build `plot_km`.
 #'
 #' @return A `list` containing:
 #'   \itemize{
 #'     \item \strong{table_summ}: A `kableExtra` HTML table with event, censored, and total counts/percentages.
 #'     \item \strong{table_infe}: A `kableExtra` HTML table with Beta, SE, 95% CI (Beta), HR, 95% CI (HR), z, and p-values.
-#'     \item \strong{table_anova}: A `kableExtra` HTML table with Type III or Type I Likelihood Ratio Chi-Square tests.
-#'     \item \strong{table_fit}: A `kableExtra` HTML table with N, Events, Censored, Concordance, Log-Lik, LR/Score/Wald statistics, AIC, and BIC.
-#'     \item \strong{table_eq}: A `kableExtra` HTML table with linear predictor equations for the log hazard ratio.
-#'     \item \strong{plot_km}: A `ggplot2` Kaplan-Meier survival curve for the response with 95% CI, censoring marks, and median survival lines.
+#'     \item \strong{table_anova}: A `kableExtra` HTML table with Type III or Type I Likelihood Ratio Chi-Square tests (or `NULL` if `add_anova = FALSE`).
+#'     \item \strong{table_fit}: A `kableExtra` HTML table with N, Events, Censored, Concordance, Log-Lik, LR/Score/Wald statistics, AIC, and BIC (or `NULL` if `add_fit = FALSE`).
+#'     \item \strong{table_eq}: A `kableExtra` HTML table with linear predictor equations for the log hazard ratio (or `NULL` if `add_eq = FALSE`).
+#'     \item \strong{plot_km}: A `ggplot2` Kaplan-Meier survival curve for the response with 95% CI, censoring marks, and median survival lines (or `NULL` if `add_km = FALSE`).
 #'     \item \strong{model_fit}: The underlying `survival::coxph` object.
 #'   }
 #' @export
@@ -51,7 +55,9 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
                              nd_cat = 1, nd_num = NULL,
                              font_size = 14, miss_yn = FALSE,
                              miss_text = "Mis", ss_type = c("III", "I"),
-                             ci_type = c("wald", "profile"), ties = "efron") {
+                             ci_type = c("wald", "profile"), ties = "efron",
+                             add_anova = TRUE, add_eq = TRUE,
+                             add_fit = TRUE, add_km = TRUE) {
   
   ss_type <- match.arg(ss_type)
   ci_type <- match.arg(ci_type)
@@ -88,13 +94,11 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
     }, character(1))
   }
   
-  profile_ci_coxph <- function(fit, level = 0.95) {
+  profile_ci_coxph <- function(fit, X, y, level = 0.95) {
     b_hat  <- stats::coef(fit)
     se_hat <- sqrt(diag(stats::vcov(fit)))
     ll_max <- as.numeric(stats::logLik(fit))
     crit   <- stats::qchisq(level, df = 1) / 2
-    X      <- stats::model.matrix(fit)
-    y      <- stats::model.response(stats::model.frame(fit))
     w      <- if (is.null(fit$weights)) rep(1, nrow(X)) else fit$weights
     off    <- if (is.null(fit$offset)) rep(0, nrow(X)) else fit$offset
     rn     <- as.character(seq_len(nrow(X)))
@@ -127,7 +131,7 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
         lo   <- b_hat[j] - step
       }
       ci_mat[j, 1] <- tryCatch(
-        stats::uniroot(obj_fn, interval = c(lo, b_hat[j]), tol = 1e-6)$root,
+        stats::uniroot(obj_fn, interval = c(lo, b_hat[j]), tol = 1e-4)$root,
         error = function(e) ci_mat[j, 1]
       )
       
@@ -139,7 +143,7 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
         hi   <- b_hat[j] + step
       }
       ci_mat[j, 2] <- tryCatch(
-        stats::uniroot(obj_fn, interval = c(b_hat[j], hi), tol = 1e-6)$root,
+        stats::uniroot(obj_fn, interval = c(b_hat[j], hi), tol = 1e-4)$root,
         error = function(e) ci_mat[j, 2]
       )
     }
@@ -147,14 +151,27 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
     ci_mat
   }
   
-  # --- 1. PREPARE DATA AND FIT COX PH MODEL ---
-  dt <- data.table::copy(data.table::as.data.table(data))
-  if (!is.character(time) || length(time) != 1L || !(time %in% names(dt))) {
+  # --- 1. PREPARE DATA (SUBSET ONLY NEEDED COLUMNS) AND FIT COX PH MODEL ---
+  if (!is.character(time) || length(time) != 1L || !(time %in% names(data))) {
     stop("`time` must be a single column name present in `data`.")
   }
-  if (!is.character(status) || length(status) != 1L || !(status %in% names(dt))) {
+  if (!is.character(status) || length(status) != 1L || !(status %in% names(data))) {
     stop("`status` must be a single column name present in `data`.")
   }
+  
+  if (inherits(rhs, "formula")) {
+    rhs_txt <- paste(
+      deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
+      collapse = " "
+    )
+  } else {
+    rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
+  }
+  fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
+  vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
+  
+  keep_cols <- unique(c(time, status, intersect(vars_in_fml, names(data))))
+  dt <- data.table::as.data.table(as.data.frame(data)[, keep_cols, drop = FALSE])
   
   raw_status <- dt[[status]]
   if (!is.null(event_val)) {
@@ -194,30 +211,23 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
   data.table::set(dt, j = ".cox_time_var", value = as.numeric(dt[[time]]))
   data.table::set(dt, j = ".cox_ev_var", value = ev_vec)
   
-  if (inherits(rhs, "formula")) {
-    rhs_txt <- paste(
-      deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
-      collapse = " "
-    )
-  } else {
-    rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
-  }
-  fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
-  
-  vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
   for (v in vars_in_fml) {
     if (v %in% names(dt) && is.character(dt[[v]])) {
       data.table::set(dt, j = v, value = as.factor(dt[[v]]))
     }
   }
   
-  fit <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
-  summ <- summary(fit)
-  coefs <- summ$coefficients
+  fit        <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
+  summ       <- summary(fit)
+  coefs      <- summ$coefficients
+  mf         <- stats::model.frame(fit)
+  y_mf       <- stats::model.response(mf)
+  X_fit      <- stats::model.matrix(fit)
+  assign_idx <- attr(X_fit, "assign")
   
   ci_beta <- if (ci_type == "profile") {
     tryCatch(
-      profile_ci_coxph(fit, level = 0.95),
+      profile_ci_coxph(fit, X = X_fit, y = y_mf, level = 0.95),
       error = function(e) stats::confint.default(fit)
     )
   } else {
@@ -225,7 +235,6 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
   }
   
   term_labels <- attr(stats::terms(fit), "term.labels")
-  assign_idx  <- attr(stats::model.matrix(fit), "assign")
   coef_names  <- names(stats::coef(fit))
   xlevels     <- fit$xlevels
   
@@ -233,8 +242,7 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
   n_used        <- fit$n
   n_total_input <- nrow(dt)
   n_miss        <- max(0L, n_total_input - n_used)
-  y_surv        <- stats::model.response(stats::model.frame(fit))
-  ev_used       <- as.numeric(y_surv[, "status"])
+  ev_used       <- as.numeric(y_mf[, "status"])
   n_events      <- sum(ev_used == 1, na.rm = TRUE)
   n_cens        <- sum(ev_used == 0, na.rm = TRUE)
   
@@ -307,9 +315,6 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
   }
   
   # --- 2. LIKELIHOOD RATIO TEST TABLE (Type III Marginal vs Type I Sequential) ---
-  mf <- stats::model.frame(fit)
-  y_mf <- stats::model.response(mf)
-  
   if (ss_type == "III") {
     dt_t3 <- data.table::copy(dt)
     has_contr <- FALSE
@@ -326,12 +331,12 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
       fit
     }
     
-    X3 <- stats::model.matrix(fit_t3)
+    X3      <- if (has_contr) stats::model.matrix(fit_t3) else X_fit
     assign3 <- attr(X3, "assign")
     ll_full <- as.numeric(stats::logLik(fit_t3))
-    w_t3 <- if (is.null(fit_t3$weights)) rep(1, nrow(X3)) else fit_t3$weights
-    off_t3 <- if (is.null(fit_t3$offset)) rep(0, nrow(X3)) else fit_t3$offset
-    rn_t3 <- as.character(seq_len(nrow(X3)))
+    w_t3    <- if (is.null(fit_t3$weights)) rep(1, nrow(X3)) else fit_t3$weights
+    off_t3  <- if (is.null(fit_t3$offset)) rep(0, nrow(X3)) else fit_t3$offset
+    rn_t3   <- as.character(seq_len(nrow(X3)))
     
     anova_rows <- lapply(seq_along(term_labels), function(i) {
       cols_to_drop <- which(assign3 == i)
@@ -571,375 +576,384 @@ rcs_coxph_output <- function(data, time, status, rhs, event_val = NULL,
   }
   
   # --- 4. FORMAT LIKELIHOOD RATIO TEST TABLE (table_anova) ---
-  if (nrow(aov_dt) == 0L) {
-    aov_dt <- data.table::data.table(
-      term    = "(Null model — no predictors)",
-      df      = "—",
-      chisq   = "—",
-      p.value = ""
+  table_out_anova <- NULL
+  if (isTRUE(add_anova)) {
+    if (nrow(aov_dt) == 0L) {
+      aov_dt <- data.table::data.table(
+        term    = "(Null model — no predictors)",
+        df      = "—",
+        chisq   = "—",
+        p.value = ""
+      )
+    } else {
+      data.table::set(aov_dt, j = "raw_term", value = NULL)
+      data.table::set(aov_dt, j = "df", value = as.character(aov_dt$df))
+      data.table::set(aov_dt, j = "chisq", value = safe_nd(aov_dt$chisq, 2))
+      aov_dt[is.na(aov_dt)] <- ""
+    }
+    
+    dframe_anova_df <- as.data.frame(aov_dt)
+    row.names(dframe_anova_df) <- NULL
+    
+    caption_html_anova <- paste0(
+      "<p style='text-align: left; margin-left: 0; font-size: ",
+      font_size + 2,
+      "px; color: maroon; font-weight: bold;'>Analysis of Deviance / LR Test (Type ",
+      ss_type,
+      " Likelihood Ratio)</p>"
     )
-  } else {
-    data.table::set(aov_dt, j = "raw_term", value = NULL)
-    data.table::set(aov_dt, j = "df", value = as.character(aov_dt$df))
-    data.table::set(aov_dt, j = "chisq", value = safe_nd(aov_dt$chisq, 2))
-    aov_dt[is.na(aov_dt)] <- ""
+    
+    table_out_anova <- knitr::kable(
+      dframe_anova_df,
+      format = "html",
+      align = "lccc",
+      col.names = c("Source", "df", "LR &chi;<sup>2</sup>", "P-value"),
+      caption = caption_html_anova,
+      escape = FALSE
+    ) |>
+      kableExtra::kable_styling(
+        full_width = FALSE,
+        position = "left",
+        font_size = font_size
+      ) |>
+      kableExtra::column_spec(
+        column = 1:4,
+        border_left = "0.5px solid #ddd",
+        border_right = "0.5px solid #ddd",
+        extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
+      ) |>
+      kableExtra::column_spec(column = 1, bold = TRUE) |>
+      kableExtra::row_spec(
+        row = 0,
+        bold = TRUE,
+        extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
+      ) |>
+      kableExtra::row_spec(
+        row = nrow(dframe_anova_df),
+        extra_css = "border-bottom: 1.5px solid #666;"
+      )
   }
-  
-  dframe_anova_df <- as.data.frame(aov_dt)
-  row.names(dframe_anova_df) <- NULL
-  
-  caption_html_anova <- paste0(
-    "<p style='text-align: left; margin-left: 0; font-size: ",
-    font_size + 2,
-    "px; color: maroon; font-weight: bold;'>Analysis of Deviance / LR Test (Type ",
-    ss_type,
-    " Likelihood Ratio)</p>"
-  )
-  
-  table_out_anova <- knitr::kable(
-    dframe_anova_df,
-    format = "html",
-    align = "lccc",
-    col.names = c("Source", "df", "LR &chi;<sup>2</sup>", "P-value"),
-    caption = caption_html_anova,
-    escape = FALSE
-  ) |>
-    kableExtra::kable_styling(
-      full_width = FALSE,
-      position = "left",
-      font_size = font_size
-    ) |>
-    kableExtra::column_spec(
-      column = 1:4,
-      border_left = "0.5px solid #ddd",
-      border_right = "0.5px solid #ddd",
-      extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
-    ) |>
-    kableExtra::column_spec(column = 1, bold = TRUE) |>
-    kableExtra::row_spec(
-      row = 0,
-      bold = TRUE,
-      extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
-    ) |>
-    kableExtra::row_spec(
-      row = nrow(dframe_anova_df),
-      extra_css = "border-bottom: 1.5px solid #666;"
-    )
   
   # --- 5. MODEL FIT STATISTICS TABLE (table_fit) ---
-  conc_est <- if (!is.null(summ$concordance)) as.numeric(summ$concordance["C"]) else NA_real_
-  lr_stat  <- if (!is.null(summ$logtest)) as.numeric(summ$logtest["test"]) else NA_real_
-  sc_stat  <- if (!is.null(summ$sctest)) as.numeric(summ$sctest["test"]) else NA_real_
-  wd_stat  <- if (!is.null(summ$waldtest)) as.numeric(summ$waldtest["test"]) else NA_real_
-  ll_val   <- as.numeric(stats::logLik(fit))
-  
-  if (miss_yn) {
-    fit_dt <- data.table::data.table(
-      N           = as.character(n_used),
-      Miss        = as.character(n_miss),
-      Events      = paste0(n_events, " (", pct_ev, "%)"),
-      Censored    = paste0(n_cens, " (", pct_cen, "%)"),
-      Concordance = safe_nd(conc_est, 3),
-      LogLik      = safe_nd(ll_val, 2),
-      LR_Chisq    = safe_nd(lr_stat, 2),
-      Score_Chisq = safe_nd(sc_stat, 2),
-      Wald_Chisq  = safe_nd(wd_stat, 2),
-      AIC         = safe_nd(stats::AIC(fit), 1),
-      BIC         = safe_nd(stats::BIC(fit), 1)
+  table_out_fit <- NULL
+  if (isTRUE(add_fit)) {
+    conc_est <- if (!is.null(summ$concordance)) as.numeric(summ$concordance["C"]) else NA_real_
+    lr_stat  <- if (!is.null(summ$logtest)) as.numeric(summ$logtest["test"]) else NA_real_
+    sc_stat  <- if (!is.null(summ$sctest)) as.numeric(summ$sctest["test"]) else NA_real_
+    wd_stat  <- if (!is.null(summ$waldtest)) as.numeric(summ$waldtest["test"]) else NA_real_
+    ll_val   <- as.numeric(stats::logLik(fit))
+    
+    if (miss_yn) {
+      fit_dt <- data.table::data.table(
+        N           = as.character(n_used),
+        Miss        = as.character(n_miss),
+        Events      = paste0(n_events, " (", pct_ev, "%)"),
+        Censored    = paste0(n_cens, " (", pct_cen, "%)"),
+        Concordance = safe_nd(conc_est, 3),
+        LogLik      = safe_nd(ll_val, 2),
+        LR_Chisq    = safe_nd(lr_stat, 2),
+        Score_Chisq = safe_nd(sc_stat, 2),
+        Wald_Chisq  = safe_nd(wd_stat, 2),
+        AIC         = safe_nd(stats::AIC(fit), 1),
+        BIC         = safe_nd(stats::BIC(fit), 1)
+      )
+      fit_headers <- c(
+        "N", miss_text, paste0("Events (", event_label, ")"), "Censored",
+        "Concordance", "Log-Lik", "LR &chi;<sup>2</sup>",
+        "Score &chi;<sup>2</sup>", "Wald &chi;<sup>2</sup>", "AIC", "BIC"
+      )
+      fit_align <- paste(rep("c", 11), collapse = "")
+    } else {
+      fit_dt <- data.table::data.table(
+        N           = as.character(n_used),
+        Events      = paste0(n_events, " (", pct_ev, "%)"),
+        Censored    = paste0(n_cens, " (", pct_cen, "%)"),
+        Concordance = safe_nd(conc_est, 3),
+        LogLik      = safe_nd(ll_val, 2),
+        LR_Chisq    = safe_nd(lr_stat, 2),
+        Score_Chisq = safe_nd(sc_stat, 2),
+        Wald_Chisq  = safe_nd(wd_stat, 2),
+        AIC         = safe_nd(stats::AIC(fit), 1),
+        BIC         = safe_nd(stats::BIC(fit), 1)
+      )
+      fit_headers <- c(
+        "N", paste0("Events (", event_label, ")"), "Censored",
+        "Concordance", "Log-Lik", "LR &chi;<sup>2</sup>",
+        "Score &chi;<sup>2</sup>", "Wald &chi;<sup>2</sup>", "AIC", "BIC"
+      )
+      fit_align <- paste(rep("c", 10), collapse = "")
+    }
+    
+    dframe_fit_df <- as.data.frame(fit_dt)
+    row.names(dframe_fit_df) <- NULL
+    
+    caption_html_fit <- paste0(
+      "<p style='text-align: left; margin-left: 0; font-size: ",
+      font_size + 2,
+      "px; color: maroon; font-weight: bold;'>Model Fit Statistics</p>"
     )
-    fit_headers <- c(
-      "N", miss_text, paste0("Events (", event_label, ")"), "Censored",
-      "Concordance", "Log-Lik", "LR &chi;<sup>2</sup>",
-      "Score &chi;<sup>2</sup>", "Wald &chi;<sup>2</sup>", "AIC", "BIC"
-    )
-    fit_align <- paste(rep("c", 11), collapse = "")
-  } else {
-    fit_dt <- data.table::data.table(
-      N           = as.character(n_used),
-      Events      = paste0(n_events, " (", pct_ev, "%)"),
-      Censored    = paste0(n_cens, " (", pct_cen, "%)"),
-      Concordance = safe_nd(conc_est, 3),
-      LogLik      = safe_nd(ll_val, 2),
-      LR_Chisq    = safe_nd(lr_stat, 2),
-      Score_Chisq = safe_nd(sc_stat, 2),
-      Wald_Chisq  = safe_nd(wd_stat, 2),
-      AIC         = safe_nd(stats::AIC(fit), 1),
-      BIC         = safe_nd(stats::BIC(fit), 1)
-    )
-    fit_headers <- c(
-      "N", paste0("Events (", event_label, ")"), "Censored",
-      "Concordance", "Log-Lik", "LR &chi;<sup>2</sup>",
-      "Score &chi;<sup>2</sup>", "Wald &chi;<sup>2</sup>", "AIC", "BIC"
-    )
-    fit_align <- paste(rep("c", 10), collapse = "")
+    
+    table_out_fit <- knitr::kable(
+      dframe_fit_df,
+      format = "html",
+      align = fit_align,
+      col.names = fit_headers,
+      caption = caption_html_fit,
+      escape = FALSE
+    ) |>
+      kableExtra::kable_styling(
+        full_width = FALSE,
+        position = "left",
+        font_size = font_size
+      ) |>
+      kableExtra::column_spec(
+        column = 1:ncol(dframe_fit_df),
+        border_left = "1px solid #ddd",
+        border_right = "1px solid #ddd",
+        extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
+      ) |>
+      kableExtra::row_spec(
+        row = 0,
+        bold = TRUE,
+        extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
+      ) |>
+      kableExtra::row_spec(
+        row = 1,
+        extra_css = "border-bottom: 1.5px solid #666;"
+      )
   }
-  
-  dframe_fit_df <- as.data.frame(fit_dt)
-  row.names(dframe_fit_df) <- NULL
-  
-  caption_html_fit <- paste0(
-    "<p style='text-align: left; margin-left: 0; font-size: ",
-    font_size + 2,
-    "px; color: maroon; font-weight: bold;'>Model Fit Statistics</p>"
-  )
-  
-  table_out_fit <- knitr::kable(
-    dframe_fit_df,
-    format = "html",
-    align = fit_align,
-    col.names = fit_headers,
-    caption = caption_html_fit,
-    escape = FALSE
-  ) |>
-    kableExtra::kable_styling(
-      full_width = FALSE,
-      position = "left",
-      font_size = font_size
-    ) |>
-    kableExtra::column_spec(
-      column = 1:ncol(dframe_fit_df),
-      border_left = "1px solid #ddd",
-      border_right = "1px solid #ddd",
-      extra_css = "white-space: nowrap; padding-top: 2px; padding-bottom: 2px; padding-left: 10px; padding-right: 10px;"
-    ) |>
-    kableExtra::row_spec(
-      row = 0,
-      bold = TRUE,
-      extra_css = "white-space: nowrap; border-bottom: 2px solid #666; border-top: 1px solid #ddd; padding-left: 10px; padding-right: 10px;"
-    ) |>
-    kableExtra::row_spec(
-      row = 1,
-      extra_css = "border-bottom: 1.5px solid #666;"
-    )
   
   # --- 6. LINEAR PREDICTOR EQUATION TABLE (table_eq) ---
-  pred_vars <- vars_in_fml
-  cat_vars  <- names(xlevels)
-  cont_vars <- setdiff(pred_vars, cat_vars)
-  
-  cont_terms <- Filter(function(tl) {
-    parts <- gsub("^`|`$", "", strsplit(tl, ":", fixed = TRUE)[[1]])
-    all(parts %in% cont_vars)
-  }, term_labels)
-  
-  if (length(cat_vars) > 0L) {
-    grid_levels <- expand.grid(xlevels, stringsAsFactors = FALSE)
-  } else {
-    grid_levels <- data.frame(.dummy = 1L)
-  }
-  
-  lhs_label <- "LP [ln h(t) / h0(t)]"
-  rhs_terms_obj <- stats::delete.response(stats::terms(fit))
-  
-  eq_rows <- lapply(seq_len(nrow(grid_levels)), function(r_idx) {
-    base_nd <- as.list(stats::setNames(rep(0, length(cont_vars)), cont_vars))
+  table_out_eq <- NULL
+  if (isTRUE(add_eq)) {
+    pred_vars <- vars_in_fml
+    cat_vars  <- names(xlevels)
+    cont_vars <- setdiff(pred_vars, cat_vars)
+    
+    cont_terms <- Filter(function(tl) {
+      parts <- gsub("^`|`$", "", strsplit(tl, ":", fixed = TRUE)[[1]])
+      all(parts %in% cont_vars)
+    }, term_labels)
+    
     if (length(cat_vars) > 0L) {
-      for (cv in cat_vars) {
-        base_nd[[cv]] <- factor(grid_levels[r_idx, cv], levels = xlevels[[cv]])
+      grid_levels <- expand.grid(xlevels, stringsAsFactors = FALSE)
+    } else {
+      grid_levels <- data.frame(.dummy = 1L)
+    }
+    
+    lhs_label <- "LP [ln h(t) / h0(t)]"
+    rhs_terms_obj <- stats::delete.response(stats::terms(fit))
+    
+    eq_rows <- lapply(seq_len(nrow(grid_levels)), function(r_idx) {
+      base_nd <- as.list(stats::setNames(rep(0, length(cont_vars)), cont_vars))
+      if (length(cat_vars) > 0L) {
+        for (cv in cat_vars) {
+          base_nd[[cv]] <- factor(grid_levels[r_idx, cv], levels = xlevels[[cv]])
+        }
       }
-    }
-    base_df <- as.data.frame(base_nd, check.names = FALSE)
-    
-    b0 <- as.numeric(stats::predict(fit, newdata = base_df, type = "lp", reference = "zero"))
-    eq_parts <- character(0)
-    
-    if (abs(b0) > 1e-12) {
-      eq_parts <- c(eq_parts, safe_nd(b0, nd_betas))
-    }
-    
-    for (ct in cont_terms) {
-      parts <- gsub("^`|`$", "", strsplit(ct, ":", fixed = TRUE)[[1]])
-      step_df <- base_df
-      for (p in parts) step_df[[p]] <- 1
+      base_df <- as.data.frame(base_nd, check.names = FALSE)
       
-      if (length(parts) == 1L) {
-        slope_val <- as.numeric(stats::predict(fit, newdata = step_df, type = "lp", reference = "zero")) - b0
-      } else {
-        mm_step <- stats::model.matrix(rhs_terms_obj, data = step_df, xlev = xlevels)
-        mm_base <- stats::model.matrix(rhs_terms_obj, data = base_df, xlev = xlevels)
-        b_vec <- stats::coef(fit)
-        b_vec[is.na(b_vec)] <- 0
-        slope_val <- as.numeric((mm_step - mm_base) %*% b_vec)
-        for (sub_k in seq_len(length(parts) - 1L)) {
-          sub_combs <- utils::combn(parts, sub_k, simplify = FALSE)
-          for (sc in sub_combs) {
-            sub_df <- base_df
-            for (sp in sc) sub_df[[sp]] <- 1
-            mm_sub <- stats::model.matrix(rhs_terms_obj, data = sub_df, xlev = xlevels)
-            slope_val <- slope_val - as.numeric((mm_sub - mm_base) %*% b_vec)
+      b0 <- as.numeric(stats::predict(fit, newdata = base_df, type = "lp", reference = "zero"))
+      eq_parts <- character(0)
+      
+      if (abs(b0) > 1e-12) {
+        eq_parts <- c(eq_parts, safe_nd(b0, nd_betas))
+      }
+      
+      for (ct in cont_terms) {
+        parts <- gsub("^`|`$", "", strsplit(ct, ":", fixed = TRUE)[[1]])
+        step_df <- base_df
+        for (p in parts) step_df[[p]] <- 1
+        
+        if (length(parts) == 1L) {
+          slope_val <- as.numeric(stats::predict(fit, newdata = step_df, type = "lp", reference = "zero")) - b0
+        } else {
+          mm_step <- stats::model.matrix(rhs_terms_obj, data = step_df, xlev = xlevels)
+          mm_base <- stats::model.matrix(rhs_terms_obj, data = base_df, xlev = xlevels)
+          b_vec <- stats::coef(fit)
+          b_vec[is.na(b_vec)] <- 0
+          slope_val <- as.numeric((mm_step - mm_base) %*% b_vec)
+          for (sub_k in seq_len(length(parts) - 1L)) {
+            sub_combs <- utils::combn(parts, sub_k, simplify = FALSE)
+            for (sc in sub_combs) {
+              sub_df <- base_df
+              for (sp in sc) sub_df[[sp]] <- 1
+              mm_sub <- stats::model.matrix(rhs_terms_obj, data = sub_df, xlev = xlevels)
+              slope_val <- slope_val - as.numeric((mm_sub - mm_base) %*% b_vec)
+            }
           }
         }
+        
+        if (!is.na(slope_val) && abs(slope_val) > 1e-12) {
+          sign_str <- if (length(eq_parts) == 0L) {
+            if (slope_val < 0) "-" else ""
+          } else {
+            if (slope_val < 0) " - " else " + "
+          }
+          term_display <- gsub("`", "", gsub(":", "*", ct, fixed = TRUE), fixed = TRUE)
+          eq_parts <- c(eq_parts, paste0(sign_str, safe_nd(abs(slope_val), nd_betas), " ", term_display))
+        }
       }
       
-      if (!is.na(slope_val) && abs(slope_val) > 1e-12) {
-        sign_str <- if (length(eq_parts) == 0L) {
-          if (slope_val < 0) "-" else ""
-        } else {
-          if (slope_val < 0) " - " else " + "
-        }
-        term_display <- gsub("`", "", gsub(":", "*", ct, fixed = TRUE), fixed = TRUE)
-        eq_parts <- c(eq_parts, paste0(sign_str, safe_nd(abs(slope_val), nd_betas), " ", term_display))
+      rhs_str <- if (length(eq_parts) > 0L) paste(eq_parts, collapse = "") else safe_nd(0, nd_betas)
+      
+      row_dt <- data.table::data.table(
+        Outcome = lhs_label,
+        EqSign  = "=",
+        RHS     = rhs_str
+      )
+      
+      if (length(cat_vars) > 0L) {
+        cat_dt <- data.table::as.data.table(grid_levels[r_idx, , drop = FALSE])
+        row_dt <- cbind(cat_dt, row_dt)
       }
-    }
+      row_dt
+    })
     
-    rhs_str <- if (length(eq_parts) > 0L) paste(eq_parts, collapse = "") else safe_nd(0, nd_betas)
+    eq_dt <- data.table::rbindlist(eq_rows)
+    dframe_eq_df <- as.data.frame(eq_dt)
+    row.names(dframe_eq_df) <- NULL
     
-    row_dt <- data.table::data.table(
-      Outcome = lhs_label,
-      EqSign  = "=",
-      RHS     = rhs_str
+    caption_html_eq <- paste0(
+      "<p style='text-align: left; margin-left: 0; font-size: ",
+      font_size + 2,
+      "px; color: maroon; font-weight: bold;'>Cox Linear Predictor Equation (Log-Hazard Link)</p>"
     )
+    
+    eq_col_names <- if (length(cat_vars) > 0L) c(cat_vars, "", "", "") else c("", "", "")
+    eq_align     <- paste0(paste(rep("l", length(cat_vars)), collapse = ""), "rcl")
+    
+    table_out_eq <- knitr::kable(
+      dframe_eq_df,
+      format = "html",
+      align = eq_align,
+      col.names = eq_col_names,
+      caption = caption_html_eq,
+      escape = FALSE
+    ) |>
+      kableExtra::kable_styling(
+        full_width = FALSE,
+        position = "left",
+        font_size = font_size
+      ) |>
+      kableExtra::column_spec(
+        column = 1:ncol(dframe_eq_df),
+        extra_css = "white-space: nowrap; padding-top: 4px; padding-bottom: 4px; padding-left: 8px; padding-right: 8px;"
+      ) |>
+      kableExtra::row_spec(
+        row = 0,
+        bold = TRUE,
+        extra_css = "white-space: nowrap; border-bottom: 1.5px solid #333; padding-left: 8px; padding-right: 8px;"
+      ) |>
+      kableExtra::row_spec(
+        row = nrow(dframe_eq_df),
+        extra_css = "border-bottom: 1.5px solid #666;"
+      ) |>
+      kableExtra::footnote(
+        general = "Hazard ratio relative to baseline (LP = 0): HR = exp(LP).",
+        general_title = "",
+        escape = FALSE
+      )
     
     if (length(cat_vars) > 0L) {
-      cat_dt <- data.table::as.data.table(grid_levels[r_idx, , drop = FALSE])
-      row_dt <- cbind(cat_dt, row_dt)
+      table_out_eq <- table_out_eq |>
+        kableExtra::column_spec(column = 1:length(cat_vars), bold = TRUE)
     }
-    row_dt
-  })
-  
-  eq_dt <- data.table::rbindlist(eq_rows)
-  dframe_eq_df <- as.data.frame(eq_dt)
-  row.names(dframe_eq_df) <- NULL
-  
-  caption_html_eq <- paste0(
-    "<p style='text-align: left; margin-left: 0; font-size: ",
-    font_size + 2,
-    "px; color: maroon; font-weight: bold;'>Cox Linear Predictor Equation (Log-Hazard Link)</p>"
-  )
-  
-  eq_col_names <- if (length(cat_vars) > 0L) c(cat_vars, "", "", "") else c("", "", "")
-  eq_align     <- paste0(paste(rep("l", length(cat_vars)), collapse = ""), "rcl")
-  
-  table_out_eq <- knitr::kable(
-    dframe_eq_df,
-    format = "html",
-    align = eq_align,
-    col.names = eq_col_names,
-    caption = caption_html_eq,
-    escape = FALSE
-  ) |>
-    kableExtra::kable_styling(
-      full_width = FALSE,
-      position = "left",
-      font_size = font_size
-    ) |>
-    kableExtra::column_spec(
-      column = 1:ncol(dframe_eq_df),
-      extra_css = "white-space: nowrap; padding-top: 4px; padding-bottom: 4px; padding-left: 8px; padding-right: 8px;"
-    ) |>
-    kableExtra::row_spec(
-      row = 0,
-      bold = TRUE,
-      extra_css = "white-space: nowrap; border-bottom: 1.5px solid #333; padding-left: 8px; padding-right: 8px;"
-    ) |>
-    kableExtra::row_spec(
-      row = nrow(dframe_eq_df),
-      extra_css = "border-bottom: 1.5px solid #666;"
-    ) |>
-    kableExtra::footnote(
-      general = "Hazard ratio relative to baseline (LP = 0): HR = exp(LP).",
-      general_title = "",
-      escape = FALSE
-    )
-  
-  if (length(cat_vars) > 0L) {
-    table_out_eq <- table_out_eq |>
-      kableExtra::column_spec(column = 1:length(cat_vars), bold = TRUE)
   }
   
   # --- 7. KAPLAN-MEIER SURVIVAL PLOT WITH MEDIAN LINES (plot_km) ---
-  km_fit <- survival::survfit(y_mf ~ 1, conf.type = "log-log")
-  km_sum <- summary(km_fit)
-  
-  km_df <- data.frame(
-    time     = c(0, km_fit$time),
-    surv     = c(1, km_fit$surv),
-    lower    = c(1, km_fit$lower),
-    upper    = c(1, km_fit$upper),
-    n.censor = c(0, km_fit$n.censor)
-  )
-  
-  # Build exact step-rectangle intervals for the 95% confidence band
-  n_km <- nrow(km_df)
-  if (n_km > 1L) {
-    ci_step_df <- data.frame(
-      xmin = km_df$time[-n_km],
-      xmax = km_df$time[-1L],
-      ymin = pmax(0, km_df$lower[-n_km]),
-      ymax = pmin(1, km_df$upper[-n_km])
+  plot_km <- NULL
+  if (isTRUE(add_km)) {
+    km_fit <- survival::survfit(y_mf ~ 1, conf.type = "log-log")
+    km_sum <- summary(km_fit)
+    
+    km_df <- data.frame(
+      time     = c(0, km_fit$time),
+      surv     = c(1, km_fit$surv),
+      lower    = c(1, km_fit$lower),
+      upper    = c(1, km_fit$upper),
+      n.censor = c(0, km_fit$n.censor)
     )
-  } else {
-    ci_step_df <- data.frame(xmin = numeric(0), xmax = numeric(0), ymin = numeric(0), ymax = numeric(0))
-  }
-  
-  cens_df <- km_df[km_df$n.censor > 0, , drop = FALSE]
-  
-  med_surv <- as.numeric(km_sum$table["median"])
-  nd_med   <- if (!is.null(nd_num)) as.integer(nd_num) else as.integer(nd_betas)
-  base_pt  <- max(10, font_size - 4)
-  
-  plot_km <- ggplot2::ggplot(km_df, ggplot2::aes(x = .data$time, y = .data$surv)) +
-    ggplot2::geom_rect(
-      data = ci_step_df,
-      ggplot2::aes(xmin = .data$xmin, xmax = .data$xmax, ymin = .data$ymin, ymax = .data$ymax),
-      inherit.aes = FALSE,
-      fill = "#2b5c8f",
-      alpha = 0.18
-    ) +
-    ggplot2::geom_step(color = "#1f4e78", linewidth = 1) +
-    ggplot2::scale_y_continuous(limits = c(0, 1), expand = ggplot2::expansion(mult = c(0.02, 0.04))) +
-    ggplot2::scale_x_continuous(limits = c(0, NA), expand = ggplot2::expansion(mult = c(0.01, 0.05))) +
-    ggplot2::labs(
-      #title    = paste0("Kaplan-Meier Survival Curve: ", time, " / ", status),
-      #subtitle = paste0("Event = ", event_label, " (N = ", n_used, ", Events = ", n_events, ")"),
-      x        = time,
-      y        = "Survival Probability"
-    ) +
-    ggplot2::theme_classic(base_size = base_pt) +
-    ggplot2::theme(
-      plot.title    = ggplot2::element_text(face = "bold", color = "maroon"),
-      plot.subtitle = ggplot2::element_text(color = "#444444")
-    )
-  
-  if (nrow(cens_df) > 0L) {
-    plot_km <- plot_km +
-      ggplot2::geom_point(
-        data = cens_df,
-        ggplot2::aes(x = .data$time, y = .data$surv),
-        shape = 3,
-        size = 2.4,
-        color = "#1f4e78"
+    
+    n_km <- nrow(km_df)
+    if (n_km > 1L) {
+      ci_step_df <- data.frame(
+        xmin = km_df$time[-n_km],
+        xmax = km_df$time[-1L],
+        ymin = pmax(0, km_df$lower[-n_km]),
+        ymax = pmin(1, km_df$upper[-n_km])
       )
-  }
-  
-  if (!is.na(med_surv) && is.finite(med_surv)) {
-    med_label <- paste0("Median = ", safe_nd(med_surv, nd_med))
-    plot_km <- plot_km +
-      ggplot2::geom_segment(
-        ggplot2::aes(x = 0, xend = med_surv, y = 0.5, yend = 0.5),
+    } else {
+      ci_step_df <- data.frame(xmin = numeric(0), xmax = numeric(0), ymin = numeric(0), ymax = numeric(0))
+    }
+    
+    cens_df <- km_df[km_df$n.censor > 0, , drop = FALSE]
+    
+    med_surv <- as.numeric(km_sum$table["median"])
+    nd_med   <- if (!is.null(nd_num)) as.integer(nd_num) else as.integer(nd_betas)
+    base_pt  <- max(10, font_size - 4)
+    
+    plot_km <- ggplot2::ggplot(km_df, ggplot2::aes(x = .data$time, y = .data$surv)) +
+      ggplot2::geom_rect(
+        data = ci_step_df,
+        ggplot2::aes(xmin = .data$xmin, xmax = .data$xmax, ymin = .data$ymin, ymax = .data$ymax),
         inherit.aes = FALSE,
-        linetype = "dashed",
-        color = "#b22222",
-        linewidth = 0.75
+        fill = "#2b5c8f",
+        alpha = 0.18
       ) +
-      ggplot2::geom_segment(
-        ggplot2::aes(x = med_surv, xend = med_surv, y = 0, yend = 0.5),
-        inherit.aes = FALSE,
-        linetype = "dashed",
-        color = "#b22222",
-        linewidth = 0.75
+      ggplot2::geom_step(color = "#1f4e78", linewidth = 1) +
+      ggplot2::scale_y_continuous(limits = c(0, 1), expand = ggplot2::expansion(mult = c(0.02, 0.04))) +
+      ggplot2::scale_x_continuous(limits = c(0, NA), expand = ggplot2::expansion(mult = c(0.01, 0.05))) +
+      ggplot2::labs(
+        x = time,
+        y = "Survival Probability"
       ) +
-      ggplot2::annotate(
-        "text",
-        x = med_surv,
-        y = 0.53,
-        label = med_label,
-        hjust = -0.08,
-        vjust = 0,
-        color = "#b22222",
-        fontface = "bold",
-        size = base_pt / 3.2
+      ggplot2::theme_classic(base_size = base_pt) +
+      ggplot2::theme(
+        plot.title    = ggplot2::element_text(face = "bold", color = "maroon"),
+        plot.subtitle = ggplot2::element_text(color = "#444444")
       )
+    
+    if (nrow(cens_df) > 0L) {
+      plot_km <- plot_km +
+        ggplot2::geom_point(
+          data = cens_df,
+          ggplot2::aes(x = .data$time, y = .data$surv),
+          shape = 3,
+          size = 2.4,
+          color = "#1f4e78"
+        )
+    }
+    
+    if (!is.na(med_surv) && is.finite(med_surv)) {
+      med_label <- paste0("Median = ", safe_nd(med_surv, nd_med))
+      plot_km <- plot_km +
+        ggplot2::geom_segment(
+          ggplot2::aes(x = 0, xend = med_surv, y = 0.5, yend = 0.5),
+          inherit.aes = FALSE,
+          linetype = "dashed",
+          color = "#b22222",
+          linewidth = 0.75
+        ) +
+        ggplot2::geom_segment(
+          ggplot2::aes(x = med_surv, xend = med_surv, y = 0, yend = 0.5),
+          inherit.aes = FALSE,
+          linetype = "dashed",
+          color = "#b22222",
+          linewidth = 0.75
+        ) +
+        ggplot2::annotate(
+          "text",
+          x = med_surv,
+          y = 0.53,
+          label = med_label,
+          hjust = -0.08,
+          vjust = 0,
+          color = "#b22222",
+          fontface = "bold",
+          size = base_pt / 3.2
+        )
+    }
   }
   
   list(

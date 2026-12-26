@@ -1,7 +1,7 @@
 #' @title Cox Proportional Hazards Predictions Table with 95% Confidence Intervals
-#' @description Fits a Cox proportional hazards model (`survival::coxph`) for time-to-event
-#'   data specified via `time` and `status`, builds a prediction grid from `predSpecs`
-#'   (including evaluation `time` points and falling back to dataset mean/mode/median for
+#' @description Uses a fitted Cox proportional hazards model (`survival::coxph`)—or fits
+#'   one from `data`, `time`, `status`, and `rhs`—builds a prediction grid from `predSpecs`
+#'   (including evaluation `time` points and falling back to dataset mean/mode/KM median for
 #'   unspecified inputs), and generates a formatted `kableExtra` HTML table displaying
 #'   predicted survival or event probabilities (in %) alongside optional 95% confidence intervals.
 #'
@@ -18,7 +18,8 @@
 #'   a JSON character string, or `NULL` specifying predictor values/levels and evaluation `time`
 #'   (e.g., `list(time = "180, 365", sex = c("Male", "Female"), age = "60")`). Unspecified
 #'   predictors default to their sample mean (continuous) or mode (categorical), and an
-#'   unspecified `time` defaults to the sample median time.
+#'   unspecified `time` defaults to the Kaplan-Meier median survival time (falling back to
+#'   the raw median time if the KM median is not reached).
 #' @param pred_type Character string specifying whether to display predicted survival
 #'   probabilities `"survival"` ($S(t)$, default) or cumulative event probabilities `"event"` ($1 - S(t)$).
 #' @param nd_cat An integer specifying decimal places for predicted probabilities (%)
@@ -32,6 +33,8 @@
 #'   for confidence interval transformation on the survival scale: `"log-log"` (default),
 #'   `"log"`, or `"plain"`.
 #' @param ties Character string passed to `survival::coxph` (`"efron"` by default).
+#' @param fit Optional pre-fitted `survival::coxph` object (e.g., from
+#'   `rcs_coxph_output()$model_fit`) to avoid refitting the model.
 #'
 #' @return A `list` containing:
 #'   \itemize{
@@ -39,58 +42,6 @@
 #'     \item \strong{pred_data}: A `data.frame` containing the unformatted prediction grid and numeric probability estimates (%).
 #'     \item \strong{model_fit}: The underlying `survival::coxph` object.
 #'   }
-#'
-#' @examples
-#' library(survival)
-#' lung_dt <- data.table::as.data.table(lung)
-#' lung_dt[, sex := factor(sex, levels = c(1, 2), labels = c("Male", "Female"))]
-#'
-#' # Example 1: Predict survival at 180 and 365 days across sex and age with 95% log-log CIs
-#' specs1 <- list(
-#'   time = "180, 365",
-#'   sex  = c("Male", "Female"),
-#'   age  = "50, 70"
-#' )
-#' res_surv <- rcs_coxph_prediction(
-#'   data = lung_dt,
-#'   time = "time",
-#'   status = "status",
-#'   rhs = ~ age + sex + ph.ecog,
-#'   event_val = 2,
-#'   predSpecs = specs1,
-#'   pred_type = "survival",
-#'   nd_cat = 1,
-#'   nd_num = 0,
-#'   font_size = 14,
-#'   ci_type = "log-log"
-#' )
-#' res_surv$table_pred
-#'
-#' # Example 2: Predicted cumulative event probability (1 - S(t)) from JSON predSpecs
-#' json_specs <- '{"time": [365], "sex": ["Male", "Female"]}'
-#' res_event <- rcs_coxph_prediction(
-#'   data = lung_dt,
-#'   time = "time",
-#'   status = "status",
-#'   rhs = ~ age + sex + ph.ecog,
-#'   event_val = 2,
-#'   predSpecs = json_specs,
-#'   pred_type = "event",
-#'   ci_type = "log"
-#' )
-#' res_event$table_pred
-#'
-#' # Example 3: Point predictions only with omitted time (defaults to median) and omitted predictors
-#' res_point <- rcs_coxph_prediction(
-#'   data = lung_dt,
-#'   time = "time",
-#'   status = "status",
-#'   rhs = ~ age + sex + ph.ecog,
-#'   event_val = 2,
-#'   predSpecs = list(sex = c("Male", "Female")),
-#'   interval_type = "none"
-#' )
-#' res_point$table_pred
 #'
 #' @export
 rcs_coxph_prediction <- function(data,
@@ -105,16 +56,18 @@ rcs_coxph_prediction <- function(data,
                                  font_size = 14,
                                  interval_type = c("confidence", "none"),
                                  ci_type = c("log-log", "log", "plain"),
-                                 ties = "efron") {
+                                 ties = "efron",
+                                 fit = NULL) {
   
   pred_type     <- match.arg(pred_type)
   interval_type <- match.arg(interval_type)
   ci_type       <- match.arg(ci_type)
   
+  has_ndformat <- exists("ndformat", mode = "function")
   safe_nd <- function(x, nd) {
     vapply(x, function(val) {
       if (is.na(val)) return(NA_character_)
-      if (exists("ndformat", mode = "function")) {
+      if (has_ndformat) {
         res <- tryCatch(ndformat(val, nd), error = function(e) NULL)
         if (!is.null(res) && length(res) >= 1L && nzchar(as.character(res[1]))) {
           return(as.character(res[1]))
@@ -124,66 +77,85 @@ rcs_coxph_prediction <- function(data,
     }, character(1))
   }
   
-  # --- 1. PREPARE DATA AND FIT COX PH MODEL ---
-  dt <- data.table::copy(data.table::as.data.table(data))
-  if (!is.character(time) || length(time) != 1L || !(time %in% names(dt))) {
-    stop("`time` must be a single column name present in `data`.")
-  }
-  if (!is.character(status) || length(status) != 1L || !(status %in% names(dt))) {
-    stop("`status` must be a single column name present in `data`.")
-  }
-  
-  raw_status <- dt[[status]]
-  if (!is.null(event_val)) {
-    ev_vec <- as.numeric(raw_status == event_val)
-    ev_vec[is.na(raw_status)] <- NA_real_
-    event_label <- as.character(event_val)
-  } else if (is.logical(raw_status)) {
-    ev_vec <- as.numeric(raw_status)
-    event_label <- "TRUE"
-  } else if (is.factor(raw_status)) {
-    lvls <- levels(raw_status)
-    if (length(lvls) < 2L) stop("`status` factor must have at least 2 levels.")
-    event_label <- lvls[2L]
-    ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == event_label))
-  } else {
+  infer_event_label <- function(raw_status, event_val) {
+    if (!is.null(event_val)) return(as.character(event_val))
+    if (is.logical(raw_status)) return("TRUE")
+    if (is.factor(raw_status)) {
+      lvls <- levels(raw_status)
+      if (length(lvls) < 2L) stop("`status` factor must have at least 2 levels.")
+      return(lvls[2L])
+    }
     u_st <- sort(unique(raw_status[!is.na(raw_status)]))
-    if (length(u_st) == 2L && identical(as.numeric(u_st), c(1, 2))) {
-      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == 2))
-      event_label <- "2"
-    } else if (length(u_st) == 2L && identical(as.numeric(u_st), c(0, 1))) {
-      ev_vec <- as.numeric(raw_status)
-      event_label <- "1"
-    } else if (length(u_st) >= 2L) {
-      event_label <- as.character(u_st[length(u_st)])
-      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == u_st[length(u_st)]))
+    if (length(u_st) == 2L && identical(as.numeric(u_st), c(1, 2))) return("2")
+    if (length(u_st) == 2L && identical(as.numeric(u_st), c(0, 1))) return("1")
+    if (length(u_st) >= 2L) return(as.character(u_st[length(u_st)]))
+    stop("`status` must contain at least 2 distinct non-missing values.")
+  }
+  
+  # --- 1. REUSE OR FIT COX PH MODEL ---
+  if (!is.null(fit) && inherits(fit, "coxph")) {
+    event_label <- if (!is.null(event_val)) {
+      as.character(event_val)
+    } else if (!is.null(data) && is.character(status) && status %in% names(data)) {
+      infer_event_label(data[[status]], event_val = NULL)
     } else {
-      stop("`status` must contain at least 2 distinct non-missing values.")
+      "1"
     }
-  }
-  
-  data.table::set(dt, j = ".cox_time_var", value = as.numeric(dt[[time]]))
-  data.table::set(dt, j = ".cox_ev_var", value = ev_vec)
-  
-  if (inherits(rhs, "formula")) {
-    rhs_txt <- paste(
-      deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
-      collapse = " "
-    )
   } else {
-    rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
-  }
-  fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
-  
-  vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
-  for (v in vars_in_fml) {
-    if (v %in% names(dt) && is.character(dt[[v]])) {
-      data.table::set(dt, j = v, value = as.factor(dt[[v]]))
+    if (!is.character(time) || length(time) != 1L || !(time %in% names(data))) {
+      stop("`time` must be a single column name present in `data`.")
     }
+    if (!is.character(status) || length(status) != 1L || !(status %in% names(data))) {
+      stop("`status` must be a single column name present in `data`.")
+    }
+    
+    if (inherits(rhs, "formula")) {
+      rhs_txt <- paste(
+        deparse(rhs[[length(rhs)]], backtick = TRUE, width.cutoff = 500L),
+        collapse = " "
+      )
+    } else {
+      rhs_txt <- sub("^~\\s*", "", paste(as.character(rhs), collapse = " "))
+    }
+    fml <- stats::as.formula(paste0("survival::Surv(.cox_time_var, .cox_ev_var) ~ ", rhs_txt))
+    vars_in_fml <- setdiff(all.vars(fml), c(".cox_time_var", ".cox_ev_var"))
+    
+    keep_cols <- unique(c(time, status, intersect(vars_in_fml, names(data))))
+    dt <- data.table::as.data.table(as.data.frame(data)[, keep_cols, drop = FALSE])
+    
+    raw_status  <- dt[[status]]
+    event_label <- infer_event_label(raw_status, event_val)
+    if (!is.null(event_val)) {
+      ev_vec <- as.numeric(raw_status == event_val)
+      ev_vec[is.na(raw_status)] <- NA_real_
+    } else if (is.logical(raw_status)) {
+      ev_vec <- as.numeric(raw_status)
+    } else if (is.factor(raw_status)) {
+      ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == event_label))
+    } else {
+      u_st <- sort(unique(raw_status[!is.na(raw_status)]))
+      if (length(u_st) == 2L && identical(as.numeric(u_st), c(1, 2))) {
+        ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == 2))
+      } else if (length(u_st) == 2L && identical(as.numeric(u_st), c(0, 1))) {
+        ev_vec <- as.numeric(raw_status)
+      } else {
+        ev_vec <- ifelse(is.na(raw_status), NA_real_, as.numeric(raw_status == u_st[length(u_st)]))
+      }
+    }
+    
+    data.table::set(dt, j = ".cox_time_var", value = as.numeric(dt[[time]]))
+    data.table::set(dt, j = ".cox_ev_var", value = ev_vec)
+    
+    for (v in vars_in_fml) {
+      if (v %in% names(dt) && is.character(dt[[v]])) {
+        data.table::set(dt, j = v, value = as.factor(dt[[v]]))
+      }
+    }
+    
+    fit <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
   }
   
-  fit <- survival::coxph(fml, data = dt, ties = ties, model = TRUE, x = TRUE)
-  mf  <- stats::model.frame(fit)
+  mf <- stats::model.frame(fit)
   predictor_vars <- setdiff(names(mf), names(mf)[1])
   
   # --- 2. PARSE predSpecs SAFELY ---
@@ -258,8 +230,22 @@ rcs_coxph_prediction <- function(data,
   
   if (length(eval_times) == 0L) {
     y_surv <- stats::model.response(mf)
-    eval_times <- stats::median(as.numeric(y_surv[, "time"]), na.rm = TRUE)
-    auto_filled_vars <- c(auto_filled_vars, paste0(time, " = ", safe_nd(eval_times, nd_num), " (median)"))
+    km_fit <- survival::survfit(y_surv ~ 1)
+    km_med <- unname(summary(km_fit)$table["median"])
+    
+    if (!is.na(km_med) && is.finite(km_med)) {
+      eval_times <- km_med
+      auto_filled_vars <- c(
+        auto_filled_vars,
+        paste0(time, " = ", safe_nd(eval_times, nd_num), " (KM median)")
+      )
+    } else {
+      eval_times <- stats::median(as.numeric(y_surv[, "time"]), na.rm = TRUE)
+      auto_filled_vars <- c(
+        auto_filled_vars,
+        paste0(time, " = ", safe_nd(eval_times, nd_num), " (raw median; KM median not reached)")
+      )
+    }
   }
   
   if (length(gridList) > 0L) {
@@ -277,27 +263,22 @@ rcs_coxph_prediction <- function(data,
   rownames(full_grid) <- NULL
   full_grid[[time]] <- eval_times[combo_idx$time_id]
   
-  # --- 4. COMPUTE PREDICTED PROBABILITIES (%) & 95% CONFIDENCE INTERVALS ---
+  # --- 4. COMPUTE PREDICTED PROBABILITIES (%) & OPTIONAL 95% CIs ---
+  eff_ci_type <- if (interval_type == "confidence") ci_type else "none"
   sf <- if (length(gridList) > 0L) {
-    survival::survfit(fit, newdata = cov_grid, conf.type = ci_type)
+    survival::survfit(fit, newdata = cov_grid, conf.type = eff_ci_type)
   } else {
-    survival::survfit(fit, conf.type = ci_type)
+    survival::survfit(fit, conf.type = eff_ci_type)
   }
   unique_t <- sort(unique(eval_times))
-  sf_summ <- summary(sf, times = unique_t, extend = TRUE)
+  sf_summ  <- summary(sf, times = unique_t, extend = TRUE)
   
   # Ensure matrix dimensions [length(unique_t) x n_cov] even when n_cov == 1 or length(unique_t) == 1
-  surv_mat <- matrix(sf_summ$surv, nrow = length(unique_t), ncol = n_cov)
-  low_mat  <- matrix(sf_summ$lower, nrow = length(unique_t), ncol = n_cov)
-  high_mat <- matrix(sf_summ$upper, nrow = length(unique_t), ncol = n_cov)
-  
+  surv_mat    <- matrix(sf_summ$surv, nrow = length(unique_t), ncol = n_cov)
   t_match_idx <- match(full_grid[[time]], unique_t)
   c_match_idx <- combo_idx$cov_id
   lin_idx     <- cbind(t_match_idx, c_match_idx)
-  
-  s_hat <- surv_mat[lin_idx]
-  s_lwr <- low_mat[lin_idx]
-  s_upr <- high_mat[lin_idx]
+  s_hat       <- surv_mat[lin_idx]
   
   raw_pred_df <- if (length(gridList) > 0L) {
     full_grid[, c(names(gridList), time), drop = FALSE]
@@ -305,18 +286,23 @@ rcs_coxph_prediction <- function(data,
     full_grid[, time, drop = FALSE]
   }
   
-  if (pred_type == "survival") {
-    raw_pred_df$Prob_Pct <- s_hat * 100
-    if (interval_type == "confidence") {
+  if (interval_type == "confidence") {
+    low_mat  <- matrix(sf_summ$lower, nrow = length(unique_t), ncol = n_cov)
+    high_mat <- matrix(sf_summ$upper, nrow = length(unique_t), ncol = n_cov)
+    s_lwr    <- low_mat[lin_idx]
+    s_upr    <- high_mat[lin_idx]
+    
+    if (pred_type == "survival") {
+      raw_pred_df$Prob_Pct <- s_hat * 100
       raw_pred_df$CI_Lower <- s_lwr * 100
       raw_pred_df$CI_Upper <- s_upr * 100
-    }
-  } else {
-    raw_pred_df$Prob_Pct <- (1 - s_hat) * 100
-    if (interval_type == "confidence") {
+    } else {
+      raw_pred_df$Prob_Pct <- (1 - s_hat) * 100
       raw_pred_df$CI_Lower <- (1 - s_upr) * 100
       raw_pred_df$CI_Upper <- (1 - s_lwr) * 100
     }
+  } else {
+    raw_pred_df$Prob_Pct <- if (pred_type == "survival") s_hat * 100 else (1 - s_hat) * 100
   }
   
   # --- 5. FORMAT DISPLAY TABLE ---
@@ -325,11 +311,7 @@ rcs_coxph_prediction <- function(data,
   if (length(gridList) > 0L) {
     for (v in names(gridList)) {
       vals <- raw_pred_df[[v]]
-      if (is.numeric(vals)) {
-        disp_list[[v]] <- safe_nd(vals, nd_num)
-      } else {
-        disp_list[[v]] <- as.character(vals)
-      }
+      disp_list[[v]] <- if (is.numeric(vals)) safe_nd(vals, nd_num) else as.character(vals)
     }
   }
   disp_list[[time]] <- safe_nd(raw_pred_df[[time]], nd_num)
