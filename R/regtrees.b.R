@@ -51,10 +51,7 @@ regtreesClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class(
       
       
       self$results$predPlot$setState(plot_state)
-      self$results$predPlot$setNote(
-        "ref",
-        "Hothorn, T., & Zeileis, A. (2015). partykit: A Modular Toolkit for Recursive Partytioning in R. Journal of Machine Learning Research, 16(118), 3905-3909."
-      )
+
     },
     
     .plot = function(image, ggtheme, theme, ...) {
